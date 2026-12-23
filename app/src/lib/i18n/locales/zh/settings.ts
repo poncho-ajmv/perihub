@@ -127,6 +127,7 @@ export default {
   "settings.testReport.manualLabel": "报告文本（供手动复制）",
   "settings.report.title": "为你的设备发送报告",
   "settings.report.none": "PeriHub 未找到它支持的鼠标或键盘。",
+  "settings.report.short": "选择你的设备，PeriHub 会准备一份支持请求。在你确认之前不会发送任何内容。",
   "settings.report.lead.a": "在下方选择你的设备：PeriHub 会在 GitHub 上打开一个设备请求，包含其名称、USB ID、显示的 HID 集合及其报告描述符布局（读取这些内容不会打开任何需要管理员权限的东西），以便研究对其的支持。此页面打开期间，PeriHub 还会读取一次设备厂商自定义功能报告的内容，仅从无需额外权限即可打开的接口读取，绝不从鼠标或键盘接口读取；它不会向设备写入任何内容，也不会读取你输入的任何内容。请在表单中勾选其官方软件能做的事情。不会包含序列号，在你按下“发送到 GitHub”（会先向你展示 issue）或在浏览器中提交表单之前，不会发送任何内容；两者都需要 GitHub 账户。",
   "settings.report.lead.b": "会补充该软件在你更改设置时发送给设备的内容，这正是维护者支持这些设置所需要的。",
   "settings.report.looking": "正在查找设备…",

@@ -127,6 +127,7 @@ export default {
   "settings.testReport.manualLabel": "Texto do relatório, para copiar à mão",
   "settings.report.title": "Envie um relatório do seu dispositivo",
   "settings.report.none": "O PeriHub não encontrou nenhum mouse ou teclado compatível.",
+  "settings.report.short": "Escolha o seu dispositivo e o PeriHub prepara uma solicitação de suporte. Nada é enviado até você confirmar.",
   "settings.report.lead.a": "Escolha o seu abaixo: o PeriHub abre uma solicitação de dispositivo no GitHub com o nome dele, o ID USB, as coleções HID que ele mostra e o layout dos descritores de relatório (lidos sem abrir nada que exija direitos de administrador), para que o suporte a ele possa ser analisado. Enquanto esta página estiver aberta, o PeriHub também lê, uma vez, o que guardam os relatórios de recurso definidos pelo fabricante do dispositivo, somente de interfaces que ele consegue abrir sem direitos extras e nunca de uma interface de mouse ou teclado; ele não grava nada no dispositivo e não lê nada do que você digita. Marque no formulário o que ele faz no software oficial. Nenhum número de série é incluído, e nada é enviado até você pressionar “Enviar ao GitHub”, que mostra a issue antes, ou enviar o formulário no navegador; os dois exigem uma conta no GitHub. ",
   "settings.report.lead.b": " acrescenta o que esse software envia ao dispositivo enquanto você altera as configurações dele, que é o que um mantenedor precisa para oferecer suporte a elas.",
   "settings.report.looking": "Procurando dispositivos…",

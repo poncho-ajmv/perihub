@@ -127,6 +127,7 @@ export default {
   "settings.testReport.manualLabel": "Texto del informe, para copiar a mano",
   "settings.report.title": "Enviar un informe de tu dispositivo",
   "settings.report.none": "PeriHub no encontró ningún ratón ni teclado compatible.",
+  "settings.report.short": "Elige tu dispositivo y PeriHub prepara una solicitud para que sea compatible. No se envía nada hasta que lo confirmes.",
   "settings.report.lead.a": "Elige el tuyo abajo: PeriHub abre en GitHub una solicitud de dispositivo con su nombre, su id USB, las colecciones HID que muestra y la estructura de sus descriptores de informe (leída sin abrir nada que exija derechos de administrador), para poder estudiar su compatibilidad. Mientras esta página está abierta, PeriHub también lee una vez lo que contienen los informes de función definidos por el fabricante, solo de las interfaces que puede abrir sin derechos extra y nunca de una interfaz de ratón o de teclado; no escribe nada en el dispositivo ni lee lo que escribes. Marca en el formulario lo que puede hacer en su software oficial. No se incluye el número de serie y no se envía nada hasta que pulsas «Enviar a GitHub», que antes te muestra la incidencia, o envías el formulario en el navegador; las dos cosas necesitan una cuenta de GitHub. ",
   "settings.report.lead.b": " añade lo que ese software envía al dispositivo mientras cambias sus ajustes, que es lo que necesita un mantenedor para ofrecer compatibilidad con ellos.",
   "settings.report.looking": "Buscando dispositivos…",

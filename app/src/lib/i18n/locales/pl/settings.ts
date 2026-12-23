@@ -127,6 +127,7 @@ export default {
   "settings.testReport.manualLabel": "Tekst raportu do skopiowania ręcznie",
   "settings.report.title": "Wyślij raport o swoim urządzeniu",
   "settings.report.none": "PeriHub nie znalazł żadnej obsługiwanej myszy ani klawiatury.",
+  "settings.report.short": "Wybierz urządzenie, a PeriHub przygotuje zgłoszenie z prośbą o jego obsługę. Nic nie zostanie wysłane, dopóki tego nie potwierdzisz.",
   "settings.report.lead.a": "Wybierz swoje poniżej: PeriHub otworzy na GitHubie zgłoszenie urządzenia z jego nazwą, identyfikatorem USB, kolekcjami HID, które pokazuje, i układem deskryptorów raportów (odczytanych bez otwierania czegokolwiek, co wymaga uprawnień administratora), aby można było zbadać jego obsługę. Gdy ta strona jest otwarta, PeriHub raz odczytuje też zawartość raportów funkcji zdefiniowanych przez producenta, tylko z interfejsów, które może otworzyć bez dodatkowych uprawnień i nigdy z interfejsu myszy ani klawiatury; nic do urządzenia nie zapisuje i nie odczytuje tego, co wpisujesz. W formularzu zaznacz, co urządzenie potrafi w swoim oficjalnym oprogramowaniu. Numer seryjny nie jest dołączany i nic nie jest wysyłane, dopóki nie naciśniesz „Wyślij na GitHub” (najpierw zobaczysz zgłoszenie) albo nie prześlesz formularza w przeglądarce; w obu przypadkach potrzebne jest konto na GitHubie. ",
   "settings.report.lead.b": " dodaje to, co to oprogramowanie wysyła do urządzenia, gdy zmieniasz jego ustawienia, a tego właśnie potrzebuje opiekun, by je obsłużyć.",
   "settings.report.looking": "Szukanie urządzeń…",

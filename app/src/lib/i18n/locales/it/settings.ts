@@ -127,6 +127,7 @@ export default {
   "settings.testReport.manualLabel": "Testo del rapporto, da copiare a mano",
   "settings.report.title": "Invia un rapporto per il tuo dispositivo",
   "settings.report.none": "PeriHub non ha trovato mouse o tastiere supportati.",
+  "settings.report.short": "Scegli il dispositivo e PeriHub prepara una richiesta di supporto. Non viene inviato nulla finché non confermi.",
   "settings.report.lead.a": "Scegli il dispositivo qui sotto. PeriHub apre una richiesta su GitHub con il nome, l’ID USB, le collezioni HID e la struttura dei descrittori dei report (letti senza aprire interfacce che richiedono privilegi di amministratore). Con questa pagina aperta legge anche una volta i feature report definiti dal produttore, solo da interfacce accessibili senza diritti aggiuntivi e mai da interfacce di mouse o tastiera. Non scrive sul dispositivo e non legge cosa digiti. Nel modulo spunta ciò che il software ufficiale sa fare. Il numero di serie è escluso e nulla viene inviato finché non premi «Invia a GitHub», che prima ti mostra la segnalazione, o non invii il modulo nel browser; in entrambi i casi serve un account GitHub. ",
   "settings.report.lead.b": " aggiunge ciò che il software invia al dispositivo mentre modifichi le impostazioni, così il manutentore potrà supportarle.",
   "settings.report.looking": "Ricerca dei dispositivi…",

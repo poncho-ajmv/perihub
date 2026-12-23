@@ -127,6 +127,7 @@ export default {
   "settings.testReport.manualLabel": "Texte du rapport, à copier à la main",
   "settings.report.title": "Envoyer un rapport pour votre périphérique",
   "settings.report.none": "PeriHub n’a trouvé aucune souris ni aucun clavier pris en charge.",
+  "settings.report.short": "Choisissez votre périphérique et PeriHub prépare une demande de prise en charge. Rien n’est envoyé sans votre confirmation.",
   "settings.report.lead.a": "Sélectionnez le périphérique ci-dessous. PeriHub ouvre une demande sur GitHub avec son nom, son identifiant USB, ses collections HID et la structure de ses descripteurs de rapports, lus sans ouvrir d’interface nécessitant des droits d’administration. Tant que cette page est ouverte, PeriHub lit aussi une fois le contenu des rapports de fonctionnalité définis par le fabricant, sur les seules interfaces accessibles sans droits supplémentaires, jamais sur celles de clavier ou de souris. Il n’écrit rien sur le périphérique et ne lit pas votre saisie. Cochez dans le formulaire les fonctions du logiciel officiel. Le numéro de série est exclu et rien n’est transmis avant que vous cliquiez sur « Envoyer sur GitHub », qui vous montre d’abord le ticket, ou que vous envoyiez le formulaire dans le navigateur ; les deux exigent un compte GitHub. ",
   "settings.report.lead.b": " ajoute les messages envoyés au périphérique par le logiciel pendant les changements de réglages, ce qui aide le mainteneur à les prendre en charge.",
   "settings.report.looking": "Recherche de périphériques…",

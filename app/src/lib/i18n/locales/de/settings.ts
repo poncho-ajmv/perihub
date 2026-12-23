@@ -127,6 +127,7 @@ export default {
   "settings.testReport.manualLabel": "Berichtstext zum Kopieren von Hand",
   "settings.report.title": "Bericht für dein Gerät senden",
   "settings.report.none": "PeriHub hat keine unterstützte Maus und keine unterstützte Tastatur gefunden.",
+  "settings.report.short": "Wähle dein Gerät aus, und PeriHub bereitet eine Anfrage zur Unterstützung vor. Nichts wird gesendet, bis du es bestätigst.",
   "settings.report.lead.a": "Wähle unten deins aus: PeriHub öffnet auf GitHub eine Geräteanfrage mit dem Namen, der USB-ID, den angezeigten HID-Collections und dem Aufbau der Report-Deskriptoren (gelesen, ohne etwas zu öffnen, das Administratorrechte braucht), damit sich die Unterstützung prüfen lässt. Solange diese Seite offen ist, liest PeriHub außerdem einmal, was die herstellerdefinierten Feature-Reports des Geräts enthalten, nur von Schnittstellen, die es ohne zusätzliche Rechte öffnen kann, und nie von einer Maus- oder Tastaturschnittstelle; es schreibt nichts auf das Gerät und liest nichts mit, was du tippst. Kreuze im Formular an, was das Gerät in seiner offiziellen Software kann. Es wird keine Seriennummer übermittelt, und nichts wird gesendet, bevor du auf „An GitHub senden“ drückst (du siehst das Issue vorher) oder das Formular im Browser abschickst; beides braucht ein GitHub-Konto. ",
   "settings.report.lead.b": " fügt hinzu, was diese Software dem Gerät sendet, während du seine Einstellungen änderst; genau das braucht ein Maintainer, um sie zu unterstützen.",
   "settings.report.looking": "Suche nach Geräten…",

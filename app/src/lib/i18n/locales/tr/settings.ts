@@ -127,6 +127,7 @@ export default {
   "settings.testReport.manualLabel": "Elle kopyalanacak rapor metni",
   "settings.report.title": "Cihazınız için rapor gönderin",
   "settings.report.none": "PeriHub desteklediği bir fare veya klavye bulamadı.",
+  "settings.report.short": "Cihazınızı seçin; PeriHub desteklenmesi için bir istek hazırlar. Siz onaylamadan hiçbir şey gönderilmez.",
   "settings.report.lead.a": "Aşağıdan cihazınızı seçin. PeriHub, desteğin incelenebilmesi için GitHub'da cihaz adı, USB kimliği, sunduğu HID koleksiyonları ve rapor tanımlayıcılarının düzeniyle bir cihaz isteği açar. Bu bilgiler, yönetici hakları gerektiren bir arayüz açılmadan okunur. Bu sayfa açıkken PeriHub, cihazın üreticiye özgü özellik raporlarını bir kez okur. Yalnızca ek yetki olmadan açılabilen arayüzleri kullanır ve fare veya klavye arayüzlerini okumaz. Cihaza hiçbir şey yazmaz, yazdıklarınızı okumaz. Formda resmî yazılımın yapabildiklerini işaretleyin. Seri numarası eklenmez. “GitHub'a gönder” düğmesine basana (önce issue'yu gösterir) veya formu tarayıcıda gönderene kadar hiçbir şey iletilmez; ikisi de GitHub hesabı gerektirir. ",
   "settings.report.lead.b": ", ayarları değiştirirken resmî yazılımın cihaza gönderdiklerini ekler. Bir proje sorumlusunun bu ayarları desteklemek için bu bilgilere ihtiyacı vardır.",
   "settings.report.looking": "Cihazlar aranıyor…",

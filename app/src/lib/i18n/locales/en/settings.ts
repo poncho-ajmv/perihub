@@ -127,6 +127,7 @@ export default {
   "settings.testReport.manualLabel": "Report text, to copy by hand",
   "settings.report.title": "Send a report for your device",
   "settings.report.none": "PeriHub found no mouse or keyboard it supports.",
+  "settings.report.short": "Pick your device and PeriHub prepares a request to support it. Nothing is sent until you confirm.",
   "settings.report.lead.a": "Pick yours below: PeriHub opens a device request on GitHub with its name, its USB id, the HID collections it shows and the layout of its report descriptors (read without opening anything that needs administrator rights), so its support can be looked into. While this page is open PeriHub also reads, once, what the device's vendor-defined feature reports hold, only from interfaces it can open without extra rights and never from a mouse or keyboard interface; it writes nothing to the device and reads nothing you type. Tick what it can do in its official software on the form. No serial number is included, and nothing is sent until you press Send to GitHub, which shows you the issue first, or submit the form in your browser; both need a GitHub account. ",
   "settings.report.lead.b": " adds what that software sends the device while you change its settings, which is what a maintainer needs to support them.",
   "settings.report.looking": "Looking for devices…",
