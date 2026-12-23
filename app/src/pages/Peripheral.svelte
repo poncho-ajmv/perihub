@@ -10,6 +10,7 @@
   import DeviceHead from "../components/DeviceHead.svelte";
   import ExperimentalNotice from "../components/ExperimentalNotice.svelte";
   import Section from "../components/Section.svelte";
+  import DeviceStage from "../components/DeviceStage.svelte";
   import NoteChip from "../components/NoteChip.svelte";
   import ActionBar from "../components/ActionBar.svelte";
   import DeviceTestReport from "../components/DeviceTestReport.svelte";
@@ -473,6 +474,7 @@
     {/if}
 
     {#if !info.readable}
+      <DeviceStage mouse={info.kind === "mouse"}>
       <div class="dev-grid">
         <div class="dev-col">
           {#if info.details?.length}
@@ -489,7 +491,9 @@
           </Section>
         </div>
       </div>
+      </DeviceStage>
     {:else}
+      <DeviceStage mouse={info.kind === "mouse"}>
       <div class="dev-grid">
         <div class="dev-col">
           {#if shown.dpi_levels.length > 0 || info.limits.dpi || shown.polling_hz !== null || info.limits.polling_hz.length > 0 || info.limits.options.length > 0}
@@ -627,6 +631,7 @@
           </div>
         {/if}
       </div>
+      </DeviceStage>
 
       {#if shown.key_colors?.length && info.kind !== "keyboard"}
         <div class="wide">
@@ -717,18 +722,16 @@
   .settings {
     display: flex;
     flex-direction: column;
-    gap: 10px;
   }
+
+  .setting + .setting { border-top: 1px solid var(--line); }
 
   .setting {
     display: grid;
     grid-template-columns: minmax(110px, 30%) 1fr;
     align-items: center;
     gap: 8px 16px;
-    padding: 8px 12px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    padding: 8px 0;
   }
 
   .label,

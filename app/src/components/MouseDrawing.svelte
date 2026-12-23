@@ -31,15 +31,16 @@
 
   interface Props {
     productId: number;
-    count: number;
-    selected: number;
-    hovered: number | null;
+    /** Without buttons to choose, only the mouse is drawn. */
+    count?: number;
+    selected?: number;
+    hovered?: number | null;
     /** Where the labels go, once the drawing is measured. */
-    spots: Spot[];
-    onpick: (button: number) => void;
-    onhover: (button: number | null) => void;
+    spots?: Spot[];
+    onpick?: (button: number) => void;
+    onhover?: (button: number | null) => void;
   }
-  let { productId, count, selected, hovered, spots = $bindable(), onpick, onhover }: Props = $props();
+  let { productId, count = 0, selected = -1, hovered = null, spots = $bindable([]), onpick, onhover }: Props = $props();
 
   let art = $state("");
   let host = $state<SVGGElement>();
@@ -100,8 +101,8 @@
 <!-- The labels beside it are the buttons to use with a keyboard or a screen reader. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <svg width={WIDTH} {height} viewBox="0 0 {WIDTH} {height}" aria-hidden="true"
-  onclick={(e) => { const b = buttonAt(e); if (b !== null) onpick(b); }}
-  onpointermove={(e) => onhover(buttonAt(e))} onpointerleave={() => onhover(null)}>
+  onclick={(e) => { const b = buttonAt(e); if (b !== null) onpick?.(b); }}
+  onpointermove={(e) => onhover?.(buttonAt(e))} onpointerleave={() => onhover?.(null)}>
   <defs>
     <!-- Light from the top left on the rounded shape of the mouse, and a thin edge of light on each button. -->
     <filter id="mouse-volume" x="-20%" y="-10%" width="140%" height="130%" color-interpolation-filters="sRGB">
