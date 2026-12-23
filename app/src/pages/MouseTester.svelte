@@ -180,7 +180,7 @@
   {t("mouse.tester.lead")}
 </p>
 
-<div class="col gap">
+<div class="tests">
   <section class="card col">
     <div class="row">
       <h2 class="grow"><Term term="polling">{t("mouse.perf.pollingRate")}</Term></h2>
@@ -336,9 +336,17 @@
 </div>
 
 <style>
-  .gap {
+  .tests {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
     gap: 18px;
-    margin-top: 18px;
+    align-items: start;
+  }
+
+  /* Side by side, the tall polling test takes the height of the other two. */
+  @media (min-width: 1080px) {
+    .tests { grid-template-rows: auto 1fr; }
+    .tests > :global(:first-child) { grid-row: 1 / 3; }
   }
 
   .pad {
@@ -389,7 +397,7 @@
   .stats {
     display: flex;
     flex-wrap: wrap;
-    gap: 28px;
+    gap: 4px 28px;
   }
 
   .stat {
