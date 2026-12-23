@@ -141,7 +141,13 @@
 </script>
 
 <header class="page-head">
-  <h1>{t("settings.appProfiles.title")}</h1>
+  <h1 class="grow">{t("settings.appProfiles.title")}</h1>
+  {#if info?.support.kind === "supported"}
+    <label class="master">
+      <span>{t("settings.appProfiles.switch")}</span>
+      <input type="checkbox" class="switch big" bind:checked={profiles.enabled} onchange={changed} />
+    </label>
+  {/if}
 </header>
 
 <p class="lead">
@@ -174,18 +180,11 @@
       </div>
     {:else}
       <div class="card col">
-        <label class="row">
-          <input type="checkbox" bind:checked={profiles.enabled} onchange={changed} />
-          {t("settings.appProfiles.switch")}
-        </label>
-        <span class="small muted">
+        <h2>{t("settings.appProfiles.rules")}</h2>
+        <p class="small muted">
           {t("settings.appProfiles.focus.a")}<code>{focused ?? t("settings.appProfiles.none")}</code>
           {info.support.desktop === "Windows" ? t("settings.appProfiles.exeName") : t("settings.appProfiles.windowClass")}
-        </span>
-      </div>
-
-      <div class="card col">
-        <h2>{t("settings.appProfiles.rules")}</h2>
+        </p>
         {#if profiles.rules.length}
           <div class="rules">
             <span class="small muted">{t("settings.appProfiles.colApp")}</span>
