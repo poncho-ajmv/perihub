@@ -186,6 +186,10 @@ export const answers: Record<string, unknown> = {
   kb_system_layout: { legends: "us", name: "us", source: "localectl", physical: "ansi" },
   kb_backups: [],
   kb_get_presets: [],
+  profiles_get: {
+    support: { kind: "supported", desktop: "Windows" }, focused: "cs2.exe", recent: ["cs2.exe", "code.exe"], presets: ["Gaming", "Work"],
+    profiles: { enabled: true, rules: [{ app: "cs2.exe", lighting: "Gaming", mouse_profile: 2 }, { app: "code.exe", lighting: "Work", mouse_profile: 1 }] },
+  },
   mouse_get_state: mouseState,
   mouse_live: live,
   mouse_backups: [],
@@ -568,4 +572,16 @@ if (typeof location !== "undefined" && new URLSearchParams(location.search).get(
     answers.mouse_save_profile = mouseState;
     localStorage.setItem("perihub.profileNames", JSON.stringify({ "046d:c098": { 1: "Desktop", 2: "Rainbow Six Siege", 3: "Marvel Rivals" } }));
   }
+}
+
+// ?g300: a Logitech G300 with its three profiles.
+if (typeof location !== "undefined" && new URLSearchParams(location.search).has("g300")) {
+  const key = (modifiers: number, usage: number) => ({ type: "key" as const, modifiers, key: usage });
+  status.g300 = {
+    product_id: 0xc246, model: "G300", active_profile: 1, active_level: 1, active_raw: "", editable: true, pending_undo: false,
+    profiles: [1, 2, 3].map((number) => ({
+      number, color: "#ffffff", report_rate_hz: 1000, dpi_levels: [500, 1000, 1500, 2500], default_level: 1, shift_dpi: null, shift_byte: 0x40, raw: "",
+      buttons: [{ type: "mouse", button: 1 }, { type: "mouse", button: 2 }, { type: "mouse", button: 3 }, key(3, 0x2b), key(1, 0x2b), key(1, 0x19), key(1, 0x06), { type: "profile_cycle" }, { type: "dpi_default" }],
+    })),
+  };
 }
