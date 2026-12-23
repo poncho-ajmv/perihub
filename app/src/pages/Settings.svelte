@@ -12,6 +12,7 @@
   import { checkForUpdate, installUpdate, installNote, installingText, updates } from "../lib/updates.svelte";
   import TestReport from "../components/TestReport.svelte";
   import SupportedDevices from "../components/SupportedDevices.svelte";
+  import More from "../components/More.svelte";
   import { ACCENTS, CORNERS, THEMES } from "../lib/theme";
   import { prefs, setAccent, setCorners, setLanguage, setTheme } from "../lib/prefs.svelte";
   import { LANGUAGES, type LanguageChoice } from "../lib/i18n/languages";
@@ -355,7 +356,7 @@
           <div>{line}</div>
         {/each}
       </div>
-      <SupportedDevices />
+      <More label={t("shell.supported.title")}><SupportedDevices /></More>
       <p class="small">{t("settings.page.missing.a")}<a href="#report">{t("settings.page.missing.b")}</a>.</p>
       <p class="muted small">
         {t("settings.page.quitOthers")}
