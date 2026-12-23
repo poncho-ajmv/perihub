@@ -763,6 +763,7 @@
   }
 
   .device {
+    padding: 10px 16px;
     gap: 12px;
     text-align: left;
     width: 100%;
