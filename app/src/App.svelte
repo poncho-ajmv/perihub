@@ -791,7 +791,6 @@
 
   nav h3 {
     margin: 24px 10px 6px;
-    color: var(--accent-2);
   }
 
   nav .brand + h3 {

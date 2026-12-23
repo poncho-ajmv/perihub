@@ -397,12 +397,7 @@ label:has(> input[type="checkbox"], > input[type="radio"]) { cursor: pointer; }
   gap: 12px 22px;
 }
 .metric { display: flex; flex-direction: column; gap: 4px; }
-.metric-label, .shell > nav h3 {
-  font: 600 11px/1.5 ui-monospace, monospace;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-}
-.metric-label { color: var(--muted); }
+.metric-label { font-size: 12px; font-weight: 500; color: var(--muted); }
 .metric-val {
   font: 650 18px/1.15 ui-monospace, Consolas, monospace;
   font-variant-numeric: tabular-nums;
