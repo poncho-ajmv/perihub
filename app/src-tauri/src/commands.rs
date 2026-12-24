@@ -886,6 +886,11 @@ pub async fn profiles_get(app: AppHandle) -> CmdResult<ProfilesInfo> {
         // Asked before the settings are locked, so that the other commands that need them do not wait for it.
         let support = focus::support();
         let config = state.config.lock().unwrap();
+        for rule in &config.app_profiles.rules {
+            if let Some(path) = &rule.path {
+                perihub_core::app_icons::installed_at(&rule.app, std::path::Path::new(path));
+            }
+        }
         ProfilesInfo {
             support,
             focused: state.profiles.focused(),
@@ -898,11 +903,31 @@ pub async fn profiles_get(app: AppHandle) -> CmdResult<ProfilesInfo> {
     .map_err(|e| e.to_string())
 }
 
-/// The games installed through Steam, the Epic Games Launcher, Lutris and Heroic, for suggesting rules.
-/// Reads files only (and, on Windows, where Steam is installed from the registry).
+/// The games and programs installed on this computer, for suggesting rules (see [`perihub_core::apps`]).
 #[tauri::command]
-pub async fn games_installed() -> CmdResult<Vec<perihub_core::games::InstalledGame>> {
-    blocking(|| Ok(perihub_core::games::installed_games())).await
+pub async fn apps_installed() -> CmdResult<Vec<perihub_core::games::InstalledGame>> {
+    blocking(|| Ok(perihub_core::apps::installed())).await
+}
+
+/// Asks for a program's file and returns it as an installed app, or nothing if the dialog was cancelled. The file is
+/// not opened, only its icon is read. Windows only: elsewhere an app is known by its window, not by its file.
+#[cfg(windows)]
+#[tauri::command]
+pub async fn app_choose(app: AppHandle) -> CmdResult<Option<perihub_core::games::InstalledGame>> {
+    use tauri_plugin_dialog::{DialogExt, FilePath};
+    let picked = blocking(move || Ok(app.dialog().file().add_filter("*.exe", &["exe"]).blocking_pick_file())).await?;
+    let Some(path) = picked.map(FilePath::into_path).transpose().map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+    let chosen = perihub_core::apps::chosen(&path.to_string_lossy());
+    perihub_core::app_icons::installed_at(&chosen.app, &path);
+    Ok(Some(chosen))
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn app_choose() -> CmdResult<Option<perihub_core::games::InstalledGame>> {
+    Ok(None)
 }
 
 /// The icons of these apps, for the rules of App profiles; an app without one is left out.
@@ -923,7 +948,11 @@ pub async fn profiles_setup_focus(app: AppHandle) -> CmdResult<String> {
 }
 
 #[tauri::command]
-pub fn profiles_set(app: AppHandle, state: State<'_, AppState>, profiles: AppProfiles) -> CmdResult<()> {
+pub fn profiles_set(app: AppHandle, state: State<'_, AppState>, mut profiles: AppProfiles) -> CmdResult<()> {
+    // Kept with the rule, so that it has its icon after a restart too.
+    for rule in profiles.rules.iter_mut().filter(|r| r.path.is_none()) {
+        rule.path = perihub_core::app_icons::path_of(&rule.app).map(|p| p.to_string_lossy().into_owned());
+    }
     save_profiles(&state, |_, current| *current = profiles)?;
     crate::watch_focus(&app, &state.profiles);
     Ok(())
@@ -1264,7 +1293,8 @@ mod tests {
         "app_open_support_link",
         "app_open_release_notes",
         "app_quit",
-        "games_installed",
+        "apps_installed",
+        "app_choose",
         "app_icons",
     ];
 

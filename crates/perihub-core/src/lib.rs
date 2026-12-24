@@ -3,6 +3,7 @@
 pub mod apex;
 pub mod app_icons;
 pub mod app_profiles;
+pub mod apps;
 pub mod battery;
 pub mod color;
 pub mod config;

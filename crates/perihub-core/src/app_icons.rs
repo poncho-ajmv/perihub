@@ -4,7 +4,7 @@
 //! Steam game on Linux has the small picture Steam keeps on disk. It does not use the network.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use base64::Engine;
@@ -22,22 +22,28 @@ pub(crate) fn saw(app: &str, path: &str) {
     }
 }
 
+/// Where an app that may not have been in focus yet is, from the installed programs or from its rule.
+pub fn installed_at(app: &str, path: &Path) {
+    if let Ok(mut seen) = SEEN.lock() {
+        seen.get_or_insert_default().entry(app.trim().to_lowercase()).or_insert_with(|| path.to_path_buf());
+    }
+}
+
+/// Where this app is, as last seen.
+pub fn path_of(app: &str) -> Option<PathBuf> {
+    SEEN.lock().ok()?.as_ref()?.get(&app.trim().to_lowercase()).cloned()
+}
+
 /// The icons found for these apps (as the rules name them); an app without one is left out.
 pub fn app_icons(apps: &[String]) -> HashMap<String, String> {
-    let mut programs = SEEN.lock().map(|s| s.clone()).unwrap_or(None).unwrap_or_default();
-    let key = |app: &str| app.trim().to_lowercase();
-    if cfg!(windows) && apps.iter().any(|a| !programs.contains_key(&key(a))) {
-        for game in games::installed_games() {
-            if let Some(exe) = game.exe {
-                programs.entry(key(&game.app)).or_insert(exe);
-            }
-        }
+    if cfg!(windows) && apps.iter().any(|a| path_of(a).is_none()) {
+        crate::apps::installed();
     }
     apps.iter()
         .filter_map(|app| {
-            let (kind, bytes) = match key(app).strip_prefix("steam_app_") {
+            let (kind, bytes) = match app.trim().to_lowercase().strip_prefix("steam_app_") {
                 Some(id) => ("jpeg", games::steam_icon(id)?),
-                None => ("x-icon", program_icon(programs.get(&key(app))?)?),
+                None => ("x-icon", program_icon(&path_of(app)?)?),
             };
             Some((app.clone(), format!("data:image/{kind};base64,{}", STANDARD.encode(bytes))))
         })

@@ -240,10 +240,7 @@ impl AppProfileEngine {
             // A line for each change while a mouse may be switched, so that a mouse dropping off its receiver can
             // be lined up with the changes of focus (issue #124). Never the app: only what its rule asks for.
             if state.profiles.enabled && state.mouse_connected {
-                let wanted = app.as_deref().and_then(|app| {
-                    state.profiles.rules.iter().find(|r| r.app.trim().eq_ignore_ascii_case(app))?.mouse_profile
-                });
-                match wanted {
+                match state.profiles.mouse_profile_for(app.as_deref()) {
                     Some(number) => {
                         log::info!("app profiles: the app in focus changed; its rule asks for mouse profile {number}")
                     }
@@ -366,14 +363,13 @@ impl AppProfileEngine {
     /// What the matching rule asks for: a preset name and a mouse profile.
     fn targets(&self) -> (Option<String>, Option<u8>) {
         let state = self.state.lock().unwrap();
-        let rule = state
-            .focused
-            .as_deref()
-            .filter(|_| state.profiles.enabled)
-            .and_then(|app| state.profiles.rules.iter().find(|r| r.app.trim().eq_ignore_ascii_case(app)));
+        if !state.profiles.enabled {
+            return (None, None);
+        }
+        let rule = state.focused.as_deref().and_then(|app| state.profiles.rule_for(app));
         let lighting =
             rule.and_then(|r| r.lighting.clone()).filter(|name| state.presets.iter().any(|p| &p.name == name));
-        (lighting, rule.and_then(|r| r.mouse_profile))
+        (lighting, state.profiles.mouse_profile_for(state.focused.as_deref()))
     }
 
     fn apply_lighting(&self, target: Option<String>) -> Result<()> {
@@ -679,9 +675,10 @@ mod tests {
         let profiles = AppProfiles {
             enabled: true,
             rules: vec![
-                AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(4) },
-                AppRule { app: "editor.exe".into(), lighting: None, mouse_profile: Some(2) },
+                AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(4), ..Default::default() },
+                AppRule { app: "editor.exe".into(), lighting: None, mouse_profile: Some(2), ..Default::default() },
             ],
+            ..Default::default()
         };
         let engine = AppProfileEngine::with_debounce(manager, profiles, Vec::new(), Duration::ZERO);
         engine.devices_changed(&status);
@@ -707,9 +704,10 @@ mod tests {
         let profiles = AppProfiles {
             enabled: true,
             rules: vec![
-                AppRule { app: "editor.exe".into(), lighting: None, mouse_profile: Some(1) },
-                AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(2) },
+                AppRule { app: "editor.exe".into(), lighting: None, mouse_profile: Some(1), ..Default::default() },
+                AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(2), ..Default::default() },
             ],
+            ..Default::default()
         };
         let engine = AppProfileEngine::with_debounce(manager, profiles, Vec::new(), Duration::ZERO);
         engine.devices_changed(&status);
@@ -744,9 +742,10 @@ mod tests {
         let profiles = AppProfiles {
             enabled: true,
             rules: vec![
-                AppRule { app: "editor.exe".into(), lighting: None, mouse_profile: Some(1) },
-                AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(3) },
+                AppRule { app: "editor.exe".into(), lighting: None, mouse_profile: Some(1), ..Default::default() },
+                AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(3), ..Default::default() },
             ],
+            ..Default::default()
         };
         let engine = AppProfileEngine::with_debounce(manager, profiles, Vec::new(), Duration::ZERO);
         engine.devices_changed(&status);
@@ -793,9 +792,10 @@ mod tests {
         let profiles = AppProfiles {
             enabled: true,
             rules: vec![
-                AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(2) },
-                AppRule { app: "editor.exe".into(), lighting: None, mouse_profile: Some(3) },
+                AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(2), ..Default::default() },
+                AppRule { app: "editor.exe".into(), lighting: None, mouse_profile: Some(3), ..Default::default() },
             ],
+            ..Default::default()
         };
         let engine = AppProfileEngine::with_timing(
             manager,
@@ -846,7 +846,13 @@ mod tests {
             let status = manager.status();
             let profiles = AppProfiles {
                 enabled: true,
-                rules: vec![AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(3) }],
+                rules: vec![AppRule {
+                    app: "game.exe".into(),
+                    lighting: None,
+                    mouse_profile: Some(3),
+                    ..Default::default()
+                }],
+                ..Default::default()
             };
             let engine = AppProfileEngine::with_timing(
                 manager.clone(),
@@ -878,9 +884,10 @@ mod tests {
         let profiles = AppProfiles {
             enabled: true,
             rules: vec![
-                AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(2) },
-                AppRule { app: "editor.exe".into(), lighting: None, mouse_profile: Some(3) },
+                AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(2), ..Default::default() },
+                AppRule { app: "editor.exe".into(), lighting: None, mouse_profile: Some(3), ..Default::default() },
             ],
+            ..Default::default()
         };
         let pause = Duration::from_millis(400);
         let engine = AppProfileEngine::with_timing(
@@ -929,7 +936,13 @@ mod tests {
         let status = manager.status();
         let profiles = AppProfiles {
             enabled: true,
-            rules: vec![AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(2) }],
+            rules: vec![AppRule {
+                app: "game.exe".into(),
+                lighting: None,
+                mouse_profile: Some(2),
+                ..Default::default()
+            }],
+            ..Default::default()
         };
         let gap = Duration::from_millis(600);
         let engine =
@@ -958,7 +971,13 @@ mod tests {
         let status = manager.status();
         let profiles = AppProfiles {
             enabled: true,
-            rules: vec![AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(2) }],
+            rules: vec![AppRule {
+                app: "game.exe".into(),
+                lighting: None,
+                mouse_profile: Some(2),
+                ..Default::default()
+            }],
+            ..Default::default()
         };
         let gap = Duration::from_millis(500);
         let engine = AppProfileEngine::with_timing(
@@ -1004,9 +1023,10 @@ mod tests {
         let profiles = AppProfiles {
             enabled: true,
             rules: vec![
-                AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(2) },
-                AppRule { app: "editor.exe".into(), lighting: None, mouse_profile: Some(3) },
+                AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(2), ..Default::default() },
+                AppRule { app: "editor.exe".into(), lighting: None, mouse_profile: Some(3), ..Default::default() },
             ],
+            ..Default::default()
         };
         let engine = AppProfileEngine::with_timing(
             manager,
@@ -1039,7 +1059,13 @@ mod tests {
         let status = manager.status();
         let profiles = AppProfiles {
             enabled: true,
-            rules: vec![AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(2) }],
+            rules: vec![AppRule {
+                app: "game.exe".into(),
+                lighting: None,
+                mouse_profile: Some(2),
+                ..Default::default()
+            }],
+            ..Default::default()
         };
         let gap = Duration::from_secs(30);
         let debounce = Duration::from_millis(20);
@@ -1065,7 +1091,13 @@ mod tests {
         let status = manager.status();
         let profiles = AppProfiles {
             enabled: true,
-            rules: vec![AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(2) }],
+            rules: vec![AppRule {
+                app: "game.exe".into(),
+                lighting: None,
+                mouse_profile: Some(2),
+                ..Default::default()
+            }],
+            ..Default::default()
         };
         let engine = AppProfileEngine::with_debounce(manager, profiles, Vec::new(), Duration::from_millis(80));
         engine.devices_changed(&status);
@@ -1087,13 +1119,65 @@ mod tests {
         assert_eq!(sim.lock().unwrap().selected, [[0, 2]]);
     }
 
+    #[test]
+    fn the_folder_of_a_game_and_the_profile_everywhere_else() {
+        let game = |app: &str, folder: Option<&str>, n| AppRule {
+            app: app.into(),
+            mouse_profile: Some(n),
+            folder: folder.map(Into::into),
+            ..Default::default()
+        };
+        let profiles = AppProfiles {
+            enabled: true,
+            rules: vec![game("ph-launcher.exe", Some(r"C:\Games\PH"), 2), game("ph-tool.exe", None, 3)],
+            other_mouse_profile: Some(1),
+        };
+        for (app, path) in [
+            ("ph-game.exe", r"\\?\c:\games\ph\bin\ph-game.exe"),
+            ("ph-tool.exe", r"C:\Games\PH\ph-tool.exe"),
+            ("ph-other.exe", r"C:\Games\PH 2\ph-other.exe"),
+        ] {
+            crate::app_icons::installed_at(app, std::path::Path::new(path));
+        }
+        let engine = AppProfileEngine::new(Manager::with_mouse_for_test(sim_mouse(&[true; 5]).0), profiles, Vec::new());
+        let target = |app: &str| {
+            engine.state.lock().unwrap().focused = Some(app.into());
+            engine.targets().1
+        };
+        // Any program of the game's folder, but a rule of its own comes first.
+        assert_eq!(target("ph-game.exe"), Some(2));
+        assert_eq!(target("ph-tool.exe"), Some(3));
+        assert_eq!(target("ph-other.exe"), Some(1));
+        assert_eq!(target("ph-unknown.exe"), Some(1));
+        engine.state.lock().unwrap().profiles.enabled = false;
+        assert_eq!(engine.targets().1, None);
+    }
+
+    #[test]
+    fn the_profile_for_everywhere_else_reaches_the_mouse() {
+        let (task, sim) = sim_mouse(&[true, true, true, false, false]);
+        let manager = Manager::with_mouse_for_test(task);
+        let status = manager.status();
+        let game = AppRule { app: "game.exe".into(), mouse_profile: Some(2), ..Default::default() };
+        let profiles = AppProfiles { enabled: true, rules: vec![game], other_mouse_profile: Some(3) };
+        let engine = AppProfileEngine::with_debounce(manager, profiles.clone(), Vec::new(), Duration::ZERO);
+        engine.devices_changed(&status);
+        for app in ["game.exe", "notes.exe", "mail.exe", "game.exe"] {
+            engine.focus_changed(Some(app.into()));
+        }
+        // Then switched off: back to the profile it had at first.
+        engine.set_profiles(AppProfiles { enabled: false, ..profiles }, Vec::new());
+        assert_eq!(sim.lock().unwrap().selected, [[0, 3], [0, 2], [0, 3], [0, 2], [0, 1]]);
+    }
+
     fn two_rules() -> AppProfiles {
         AppProfiles {
             enabled: true,
             rules: vec![
-                AppRule { app: "a.exe".into(), lighting: None, mouse_profile: Some(2) },
-                AppRule { app: "b.exe".into(), lighting: None, mouse_profile: Some(3) },
+                AppRule { app: "a.exe".into(), lighting: None, mouse_profile: Some(2), ..Default::default() },
+                AppRule { app: "b.exe".into(), lighting: None, mouse_profile: Some(3), ..Default::default() },
             ],
+            ..Default::default()
         }
     }
 
@@ -1341,7 +1425,13 @@ mod tests {
         let status = manager.status();
         let profiles = AppProfiles {
             enabled: true,
-            rules: vec![AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(2) }],
+            rules: vec![AppRule {
+                app: "game.exe".into(),
+                lighting: None,
+                mouse_profile: Some(2),
+                ..Default::default()
+            }],
+            ..Default::default()
         };
         let engine = AppProfileEngine::with_timing(
             manager.clone(),
@@ -1370,7 +1460,13 @@ mod tests {
         let status = manager.status();
         let profiles = AppProfiles {
             enabled: true,
-            rules: vec![AppRule { app: "game.exe".into(), lighting: None, mouse_profile: Some(2) }],
+            rules: vec![AppRule {
+                app: "game.exe".into(),
+                lighting: None,
+                mouse_profile: Some(2),
+                ..Default::default()
+            }],
+            ..Default::default()
         };
         let engine = AppProfileEngine::with_timing(
             manager.clone(),

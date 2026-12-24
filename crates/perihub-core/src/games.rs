@@ -12,10 +12,12 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::apps::AppKind;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct InstalledGame {
     pub name: String,
-    /// "Steam", "Epic", "Lutris" or "Heroic".
+    /// "Steam", "Epic", "Lutris" or "Heroic"; empty when no launcher lists it.
     pub launcher: String,
     /// What to put in the rule: the executable name (Windows) or the window class (Linux).
     pub app: String,
@@ -23,9 +25,11 @@ pub struct InstalledGame {
     pub certain: bool,
     /// Why the id is not certain, in plain words.
     pub note: Option<String>,
-    /// The program's file, when the launcher says where it is: its icon is read from it.
-    #[serde(skip)]
+    pub kind: AppKind,
+    /// The program's file, when it is known: its icon is read from it.
     pub exe: Option<PathBuf>,
+    /// The game's own folder on Windows: any program inside it is the game.
+    pub folder: Option<PathBuf>,
 }
 
 /// Where to look. Separate from the real folders so the tests can use a fake home.
@@ -206,7 +210,9 @@ fn steam_linux(name: &str, appid: &str, steamapps: &Path) -> InstalledGame {
              start it and check \"App in focus\"."
                 .into()
         }),
+        kind: AppKind::Game,
         exe: None,
+        folder: None,
     }
 }
 
@@ -219,7 +225,9 @@ fn steam_windows(name: &str, folder: &Path) -> Option<InstalledGame> {
         app: exe.file_name()?.to_string_lossy().into_owned(),
         certain,
         note: (!certain).then(|| "Several programs in the game's folder: this is the biggest one.".into()),
+        kind: AppKind::Game,
         exe: Some(exe),
+        folder: Some(folder.to_path_buf()),
     })
 }
 
@@ -285,6 +293,12 @@ fn exes_in(folder: &Path) -> Vec<(u64, PathBuf, bool)> {
     out
 }
 
+/// Whether this file (lowercase) is an uninstaller or another helper, by its name.
+#[cfg(any(windows, test))]
+pub(crate) fn not_the_program(file: &str) -> bool {
+    NOT_THE_GAME.iter().any(|s| file.contains(s))
+}
+
 /// The program of an installed game, from its folder, and whether it is the only candidate.
 /// Unreal games start from a small program in the folder that starts the real one in
 /// Binaries/Win64, which is the one with the window: that one is preferred.
@@ -321,7 +335,11 @@ fn steam_registry() -> Vec<PathBuf> {
 
 /// A text value of the registry, or None when it is missing or not text.
 #[cfg(windows)]
-fn registry_string(root: windows_sys::Win32::System::Registry::HKEY, key: &str, value: &str) -> Option<String> {
+pub(crate) fn registry_string(
+    root: windows_sys::Win32::System::Registry::HKEY,
+    key: &str,
+    value: &str,
+) -> Option<String> {
     use windows_sys::Win32::System::Registry::{RRF_RT_REG_SZ, RegGetValueW};
     let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
     let (key, value) = (wide(key), wide(value));
@@ -359,6 +377,43 @@ fn registry_string(root: windows_sys::Win32::System::Registry::HKEY, key: &str, 
         let text = text.trim_end_matches('\0').trim();
         (!text.is_empty()).then(|| text.to_string())
     }
+}
+
+/// The names of the keys inside a key of the registry; none when it is missing.
+#[cfg(windows)]
+pub(crate) fn registry_keys(root: windows_sys::Win32::System::Registry::HKEY, key: &str) -> Vec<String> {
+    use windows_sys::Win32::System::Registry::{KEY_READ, RegCloseKey, RegEnumKeyExW, RegOpenKeyExW};
+    let key: Vec<u16> = key.encode_utf16().chain([0]).collect();
+    let mut open = std::ptr::null_mut();
+    let mut names = Vec::new();
+    // SAFETY: the key's name ends with a zero, the buffer is passed with its length (a key's name has 255 characters
+    // at most) and the key is closed before returning.
+    unsafe {
+        if RegOpenKeyExW(root, key.as_ptr(), 0, KEY_READ, &mut open) != 0 {
+            return names;
+        }
+        for index in 0.. {
+            let mut name = [0u16; 256];
+            let mut len = name.len() as u32;
+            let none = std::ptr::null_mut();
+            let status = RegEnumKeyExW(
+                open,
+                index,
+                name.as_mut_ptr(),
+                &mut len,
+                std::ptr::null(),
+                none,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            );
+            if status != 0 {
+                break;
+            }
+            names.push(String::from_utf16_lossy(&name[..len as usize]));
+        }
+        RegCloseKey(open);
+    }
+    names
 }
 
 // ---- Epic Games Launcher (Windows) ----
@@ -418,7 +473,16 @@ fn parse_epic(v: &serde_json::Value) -> Option<InstalledGame> {
             }
         }
     }
-    Some(InstalledGame { name: name.to_string(), launcher: "Epic".into(), app, certain, note, exe })
+    Some(InstalledGame {
+        name: name.to_string(),
+        launcher: "Epic".into(),
+        app,
+        certain,
+        note,
+        kind: AppKind::Game,
+        exe,
+        folder,
+    })
 }
 
 // ---- Valve's text format (VDF / ACF) ----
@@ -617,7 +681,9 @@ fn parse_lutris(src: &str, file_stem: &str) -> Option<InstalledGame> {
         } else {
             "Native games choose their own window class: start the game and check \"App in focus\".".into()
         }),
+        kind: AppKind::Game,
         exe: None,
+        folder: None,
     })
 }
 
@@ -755,7 +821,16 @@ fn heroic_game(places: &Places, title: &str, exe: Option<PathBuf>, platform: Opt
             Some("Native games choose their own window class: start the game and check \"App in focus\".".to_string()),
         )
     };
-    Some(InstalledGame { name: title.to_string(), launcher: "Heroic".into(), app, certain, note, exe })
+    Some(InstalledGame {
+        name: title.to_string(),
+        launcher: "Heroic".into(),
+        app,
+        certain,
+        note,
+        kind: AppKind::Game,
+        exe,
+        folder: None,
+    })
 }
 
 #[cfg(test)]
