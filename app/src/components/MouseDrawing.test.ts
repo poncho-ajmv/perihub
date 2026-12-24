@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { models } from "../../../site/catalog-index.json";
-import { nameOf } from "./MouseDrawing.svelte";
+import { drawingOf, hasSide, nameOf, sideButtons } from "./MouseDrawing.svelte";
 
-const files = Object.keys(import.meta.glob("../assets/mice/*.svg"));
+const files = import.meta.glob<string>("../assets/mice/*.svg", { query: "?raw", import: "default", eager: true });
 const mice = models.filter((m) => m.kind === "mouse");
 const drawing = (brand: string, name: string) => {
   const m = mice.find((x) => x.brand === brand && x.name === name)!;
@@ -20,5 +20,16 @@ it("gives each model the drawing of its own shell, and a plain mouse to the ones
 });
 
 it("has a file for every drawing it names", () => {
-  for (const m of mice) expect(files, m.name).toContain(`../assets/mice/${nameOf(0, m.name)}.svg`);
+  for (const m of mice) {
+    expect(files[drawingOf(0, false, m.name)], m.name).toBeTruthy();
+    if (hasSide(0, m.name)) expect(files[drawingOf(0, true, m.name)], m.name).toBeTruthy();
+  }
+});
+
+it("draws from the side every button that is picked there", () => {
+  const withSide = [0xc098, 0xc08b, 0xc088, 0xc094, 0xc09a, 0xc09b, 0xc0a0, 0xc085, 0xc0a7, 0x40b1, 0xc08f, 0xc086];
+  for (const id of withSide) {
+    expect(sideButtons(id), id.toString(16)).toContain(3);
+    for (const button of sideButtons(id)) expect(files[drawingOf(id, true)], id.toString(16)).toContain(`id="button${button}"`);
+  }
 });

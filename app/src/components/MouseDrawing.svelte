@@ -34,20 +34,49 @@
     [/Cobra/, "cobra"],
     [/Naga Left/, "naga-left"],
     [/Naga (X|Trinity)/, "naga"],
+    [/Naga V2 Pro/, "naga-v2-pro"],
     [/Rival 3( |$)/, "rival-3"],
+    [/Rival 6[05]0/, "rival-600"],
     [/Rival 7[01]0/, "rival-700"],
+    [/Aerox 3/, "aerox-3"],
     [/Sensei (310|TEN)/, "sensei"],
   ];
 
   export const nameOf = (productId: number, model = "") =>
     Object.keys(DRAWINGS).find((n) => DRAWINGS[n].includes(productId)) ?? MODELS.find(([name]) => name.test(model))?.[1] ?? "generic";
 
-  /** Buttons that hardly show from above: they have a second drawing, "<name>-side.svg", of the mouse from its left. */
-  const SIDE_BUTTONS: Record<string, number[]> = { "g502-x": [3, 4, 5] };
-  export const sideButtons = (productId: number) => SIDE_BUTTONS[nameOf(productId)] ?? [];
+  /**
+   * The mice that have a second drawing, "<name>-side.svg", from their left, and the buttons that are picked on it because
+   * they hardly show from above. The PRO mice have the same side.
+   */
+  const SIDES: Record<string, [drawing: string, buttons: number[]]> = {
+    "g502-x": ["g502-x", [3, 4, 5]],
+    "g502-hero": ["g502-hero", [3, 4, 5]],
+    "g-pro-wireless": ["pro", [3, 4]],
+    "g-pro-x-superlight": ["pro", [3, 4]],
+    "pro-2": ["pro", [3, 4]],
+    "pro-x-2": ["pro", [3, 4]],
+    "pro-x-2-dex": ["pro-x-2-dex", [3, 4]],
+    "g-pro": ["g-pro", [3, 4]],
+    "g304-x": ["g304-x", [3, 4]],
+    "g309": ["g309", [3, 4]],
+    "g403": ["g403", [3, 4]],
+    "g900": ["g900", [3, 4]],
+    "rival-3": ["rival-3", []],
+    "aerox-3": ["aerox-3", []],
+    "rival-700": ["rival-700", []],
+    "sensei": ["sensei", []],
+  };
+  export const sideButtons = (productId: number) => SIDES[nameOf(productId)]?.[1] ?? [];
+  export const hasSide = (productId: number, model?: string) => nameOf(productId, model) in SIDES;
+
+  export function drawingOf(productId: number, side: boolean, model?: string): string {
+    const name = nameOf(productId, model);
+    return `../assets/mice/${side ? `${SIDES[name][0]}-side` : name}.svg`;
+  }
 
   async function load(productId: number, side: boolean, model?: string): Promise<string> {
-    return (await files[`../assets/mice/${nameOf(productId, model)}${side ? "-side" : ""}.svg`]()).replace(/<\/?svg[^>]*>/g, "");
+    return (await files[drawingOf(productId, side, model)]()).replace(/<\/?svg[^>]*>/g, "");
   }
 </script>
 
