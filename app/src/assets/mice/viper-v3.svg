@@ -8,4 +8,5 @@
 <g><rect class="m-key-top" x="91" y="53" width="21" height="53" rx="7"/><path class="m-ridges" d="M95 58h13M95 63h13M95 68h13M95 73h13M95 78h13M95 83h13M95 88h13M95 93h13M95 98h13M95 103h13"/></g>
 <path class="m-key-top" d="M5 130L13 130L13 179L5 182Z"/>
 <path class="m-key-top" d="M5 188L13 185L14 245Q7 248 6 240Z"/>
+<path class="m-logo line" transform="translate(84 300) scale(0.7)" d="M1 14L6.5 17.5Q9 23 11.5 23C16 22 13 9 19.5 9C25 9 26 16 31 19M46 2L39 5.5Q34 4 33 8C33 13 42 16 41 22C39.5 26 32 24 27 27M34 45L34.5 37.5Q37 33 33 32C27 32 26 35 21 34C15.5 32 17 25 20 22.5L22 17"/>
 </svg>

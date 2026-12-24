@@ -7,4 +7,6 @@
 <path class="m-seam" d="M117 112V222"/>
 <path class="m-key-top" d="M13 108L21 110L26 166L18 169Z"/>
 <path class="m-key-top" d="M18 175L26 172Q31 210 25 246L18 244Z"/>
+<path class="m-logo line" transform="translate(92 238) scale(1.05)" d="M1 14L6.5 17.5Q9 23 11.5 23C16 22 13 9 19.5 9C25 9 26 16 31 19M46 2L39 5.5Q34 4 33 8C33 13 42 16 41 22C39.5 26 32 24 27 27M34 45L34.5 37.5Q37 33 33 32C27 32 26 35 21 34C15.5 32 17 25 20 22.5L22 17"/>
+<path class="m-light" d="M105 44V104M129 44V104"/>
 </svg>

@@ -17,6 +17,7 @@ it("gives each model the drawing of its own shell, and a plain mouse to the ones
   expect(drawing("SteelSeries", "Rival 3")).toBe("rival-3");
   expect(drawing("SteelSeries", "Rival 300S")).toBe("generic");
   expect(nameOf(0xc09a)).toBe("pro-2");
+  expect(nameOf(0x4074)).toBe("g305");
 });
 
 it("has a file for every drawing it names", () => {
@@ -27,7 +28,7 @@ it("has a file for every drawing it names", () => {
 });
 
 it("draws from the side every button that is picked there", () => {
-  const withSide = [0xc098, 0xc08b, 0xc088, 0xc094, 0xc09a, 0xc09b, 0xc0a0, 0xc085, 0xc0a7, 0x40b1, 0xc08f, 0xc086];
+  const withSide = [0xc098, 0xc08b, 0xc088, 0xc094, 0xc09a, 0xc09b, 0xc0a0, 0xc085, 0xc0a7, 0x40b1, 0xc08f, 0xc086, 0x4074, 0xc07e, 0x4085, 0x406c, 0xc08e, 0xc097];
   for (const id of withSide) {
     expect(sideButtons(id), id.toString(16)).toContain(3);
     for (const button of sideButtons(id)) expect(files[drawingOf(id, true)], id.toString(16)).toContain(`id="button${button}"`);

@@ -9,4 +9,6 @@
 <rect class="m-key-top" x="108" y="166" width="20" height="20" rx="4"/>
 <path class="m-key-top" d="M15 146L27 142L33 163L20 169Z"/>,<path class="m-key-top" d="M3 155L12 149L17 171L5 176Z"/>,<path class="m-key-top" d="M18 177L30 173L36 194L23 200Z"/>,<path class="m-key-top" d="M6 186L15 180L20 202L8 207Z"/>,<path class="m-key-top" d="M18 208L30 204L36 225L23 231Z"/>,<path class="m-key-top" d="M6 217L15 211L20 233L8 238Z"/>,<path class="m-key-top" d="M15 239L27 235L33 256L20 262Z"/>,<path class="m-key-top" d="M3 248L12 242L17 264L5 269Z"/>
 </g>
+<path class="m-light" d="M126 52V116M150 52V116"/>
+<path class="m-logo line" transform="translate(112 286) scale(1.05)" d="M1 14L6.5 17.5Q9 23 11.5 23C16 22 13 9 19.5 9C25 9 26 16 31 19M46 2L39 5.5Q34 4 33 8C33 13 42 16 41 22C39.5 26 32 24 27 27M34 45L34.5 37.5Q37 33 33 32C27 32 26 35 21 34C15.5 32 17 25 20 22.5L22 17"/>
 </svg>

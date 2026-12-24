@@ -7,7 +7,8 @@
     "g502-x": [0xc098, 0x409f, 0xc099, 0xc095, 0x4099],
     "g502-hero": [0xc08b, 0xc07d, 0xc332, 0xc08d, 0x407f],
     "g402": [0xc07e],
-    "g-pro": [0xc085, 0xc08c, 0xc084, 0xc092, 0xc09d, 0x4074],
+    "g-pro": [0xc085, 0xc08c, 0xc084, 0xc092, 0xc09d],
+    "g305": [0x4074],
     "g-pro-wireless": [0xc088, 0x4079],
     "g-pro-x-superlight": [0xc094, 0x4093],
     "g304-x": [0xc0a7, 0x40bc],
@@ -52,12 +53,18 @@
   const SIDES: Record<string, [drawing: string, buttons: number[]]> = {
     "g502-x": ["g502-x", [3, 4, 5]],
     "g502-hero": ["g502-hero", [3, 4, 5]],
+    "g402": ["g402", [3, 4, 5]],
+    "g604": ["g604", [3, 4, 5, 6, 7, 8]],
+    "g603": ["g603", [3, 4]],
+    "mx518": ["mx518", [3, 4]],
+    "g303-shroud": ["g303-shroud", [3, 4]],
     "g-pro-wireless": ["pro", [3, 4]],
     "g-pro-x-superlight": ["pro", [3, 4]],
     "pro-2": ["pro", [3, 4]],
     "pro-x-2": ["pro", [3, 4]],
     "pro-x-2-dex": ["pro-x-2-dex", [3, 4]],
     "g-pro": ["g-pro", [3, 4]],
+    "g305": ["g305", [3, 4]],
     "g304-x": ["g304-x", [3, 4]],
     "g309": ["g309", [3, 4]],
     "g403": ["g403", [3, 4]],
@@ -82,6 +89,7 @@
 
 <script lang="ts">
   import { HEIGHT, place, WIDTH, type Point, type Spot } from "../lib/mouseLabels";
+  import type { MouseLights } from "../lib/mouseLights";
 
   interface Props {
     productId: number;
@@ -91,6 +99,7 @@
     count?: number;
     /** The mouse from its left, with only its side buttons. */
     side?: boolean;
+    lights?: MouseLights;
     selected?: number;
     hovered?: number | null;
     /** Where the labels go, once the drawing is measured. */
@@ -98,9 +107,11 @@
     onpick?: (button: number) => void;
     onhover?: (button: number | null) => void;
   }
-  let { productId, model, count = 0, side = false, selected = -1, hovered = null, spots = $bindable([]), onpick, onhover }: Props = $props();
+  let { productId, model, count = 0, side = false, lights, selected = -1, hovered = null, spots = $bindable([]), onpick, onhover }: Props = $props();
 
   let art = $state("");
+  /** The logo and the lights once more, above the shading of the shell: a light has no shadow on it. */
+  const glow = $derived(lights?.logo || lights?.main ? (art.match(/<path class="m-(logo|light)[^>]*>/g) ?? []).join("") : "");
   let host = $state<SVGGElement>();
   let fit = $state("");
   const height = $derived(Math.max(HEIGHT, ...spots.map((s) => s.y + 28)));
@@ -159,7 +170,7 @@
 
 <!-- The labels beside it are the buttons to use with a keyboard or a screen reader. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<svg width={WIDTH} {height} viewBox="0 0 {WIDTH} {height}" aria-hidden="true"
+<svg width={WIDTH} {height} viewBox="0 0 {WIDTH} {height}" aria-hidden="true" style:--logo={lights?.logo} style:--light={lights?.main}
   onclick={(e) => { const b = buttonAt(e); if (b !== null) onpick?.(b); }}
   onpointermove={(e) => onhover?.(buttonAt(e))} onpointerleave={() => onhover?.(null)}>
   <defs>
@@ -172,8 +183,17 @@
       <feDropShadow in="SourceAlpha" dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity=".55" result="shadow" />
       <feMerge><feMergeNode in="shadow" /><feMergeNode in="body" /></feMerge>
     </filter>
+    <filter id="mouse-glow" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="5" result="halo" />
+      <feMerge><feMergeNode in="halo" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+    <linearGradient id="mouse-cycle">
+      <stop offset="0" stop-color="#ff4d4d" /><stop offset=".25" stop-color="#ffd23f" /><stop offset=".5" stop-color="#3ddc84" />
+      <stop offset=".75" stop-color="#3fa9ff" /><stop offset="1" stop-color="#c65cff" />
+    </linearGradient>
   </defs>
   <g class="lit"><g class="art" bind:this={host} transform={fit}>{@html art}</g></g>
+  {#if glow}<g class="glow"><g transform={fit}>{@html glow}</g></g>{/if}
   {#each [...spots].sort((a, b) => Number(a.button === selected) - Number(b.button === selected)) as s (s.button)}
     {#if s.at}
       <g class="lead" class:on={s.button === selected} class:over={s.button === hovered}>
@@ -201,6 +221,12 @@
   .art :global(.m-key-top) { fill: var(--m-key); }
   .art :global(.m-gap) { fill: var(--kb-plate); }
   .art :global(.m-logo) { fill: var(--m-key); stroke: none; }
+  .art :global(.m-logo.line) { fill: none; stroke: var(--m-key); stroke-width: 4.4; stroke-linecap: round; }
+  .art :global(.m-light) { display: none; }
+  .glow { filter: url(#mouse-glow); pointer-events: none; }
+  .glow :global(.m-logo) { fill: var(--logo, none); }
+  .glow :global(.m-logo.line) { fill: none; stroke: var(--logo, none); stroke-width: 4.4; stroke-linecap: round; }
+  .glow :global(.m-light) { fill: none; stroke: var(--light, none); stroke-width: 4; stroke-linecap: round; }
   .art :global(.m-seam), .art :global(.m-ridges), .art :global(.m-dots) { fill: none; pointer-events: none; }
   .art :global(.m-ridges) { stroke-width: 1.4; opacity: .55; }
   .art :global(.m-dots) { stroke-width: 4; stroke-linecap: round; }

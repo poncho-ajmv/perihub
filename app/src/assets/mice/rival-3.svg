@@ -7,4 +7,6 @@
 <rect class="m-key-top" x="108" y="114" width="13" height="41" rx="6"/>
 <path class="m-key-top" d="M9 124L17 125L16 167L7 170Z"/>
 <path class="m-key-top" d="M7 176L16 174L16 230L6 232Z"/>
+<path class="m-logo" transform="translate(88 330) scale(1)" d="M7 19a20 15 0 1 1 40 0a20 15 0 1 1 -40 0ZM13 19a14 10 0 1 0 28 0a14 10 0 1 0 -28 0ZM19 19a8 5.5 0 1 1 16 0a8 5.5 0 1 1 -16 0ZM24.5 19a2.5 1.8 0 1 0 5 0a2.5 1.8 0 1 0 -5 0ZM24 6V2.5a3 2.5 0 0 1 6 0V6ZM9 16H3a3 3 0 0 0 0 6H9ZM4.5 8a4 3 0 1 1 8 0a4 3 0 1 1 -8 0Z"/>
+<path class="m-light" d="M6 306Q12 334 36 364Q64 394 114 397Q164 394 192 364Q216 334 222 306M103 28V76M126 28V76"/>
 </svg>

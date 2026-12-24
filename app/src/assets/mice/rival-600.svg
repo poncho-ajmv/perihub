@@ -9,4 +9,6 @@
 <rect class="m-key-top" x="91" y="146" width="16" height="46" rx="5"/>
 <path class="m-key-top" d="M4 88L11 88L10 140L4 142Z"/>
 <path class="m-key-top" d="M4 148L10 146L12 196L7 198Z"/>
+<path class="m-logo" transform="translate(79 336) scale(0.95)" d="M7 19a20 15 0 1 1 40 0a20 15 0 1 1 -40 0ZM13 19a14 10 0 1 0 28 0a14 10 0 1 0 -28 0ZM19 19a8 5.5 0 1 1 16 0a8 5.5 0 1 1 -16 0ZM24.5 19a2.5 1.8 0 1 0 5 0a2.5 1.8 0 1 0 -5 0ZM24 6V2.5a3 2.5 0 0 1 6 0V6ZM9 16H3a3 3 0 0 0 0 6H9ZM4.5 8a4 3 0 1 1 8 0a4 3 0 1 1 -8 0Z"/>
+<path class="m-light" d="M66 188Q62 220 56 240Q50 250 28 264M132 188Q134 220 142 240Q150 252 174 268"/>
 </svg>

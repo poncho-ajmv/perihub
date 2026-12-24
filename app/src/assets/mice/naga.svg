@@ -14,4 +14,6 @@
 <path class="m-key-top" d="M6 217L15 211L20 233L8 238Z"/>
 <path class="m-key-top" d="M15 239L27 235L33 256L20 262Z"/>
 <path class="m-key-top" d="M3 248L12 242L17 264L5 269Z"/>
+<path class="m-light" d="M106 52V116M130 52V116"/>
+<path class="m-logo line" transform="translate(98 286) scale(1.05)" d="M1 14L6.5 17.5Q9 23 11.5 23C16 22 13 9 19.5 9C25 9 26 16 31 19M46 2L39 5.5Q34 4 33 8C33 13 42 16 41 22C39.5 26 32 24 27 27M34 45L34.5 37.5Q37 33 33 32C27 32 26 35 21 34C15.5 32 17 25 20 22.5L22 17"/>
 </svg>

@@ -7,4 +7,5 @@
 <g><rect class="m-key-top" x="95" y="39" width="21" height="61" rx="7"/><path class="m-ridges" d="M99 44h13M99 49h13M99 54h13M99 59h13M99 64h13M99 69h13M99 74h13M99 79h13M99 84h13M99 89h13M99 94h13"/></g>
 <path class="m-key-top" d="M7 122L16 123L17 181L8 184Z"/>
 <path class="m-key-top" d="M8 190L17 187L18 248Q10 252 9 242Z"/>
+<path class="m-logo line" transform="translate(85 306) scale(0.95)" d="M1 14L6.5 17.5Q9 23 11.5 23C16 22 13 9 19.5 9C25 9 26 16 31 19M46 2L39 5.5Q34 4 33 8C33 13 42 16 41 22C39.5 26 32 24 27 27M34 45L34.5 37.5Q37 33 33 32C27 32 26 35 21 34C15.5 32 17 25 20 22.5L22 17"/>
 </svg>
