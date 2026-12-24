@@ -7,6 +7,7 @@ GitHub are made from them (python3 tools/release.py notes X.Y.Z); CI checks the 
 ## Unreleased
 
 ### Added
+- **App profiles show the icon and the name of the app or game** instead of the name of its program, and so does the list of installed games: Windows reads the icon from the program itself, and a Steam game takes the one its Steam library has. The name of the program shows when you point at the icon, and a click lets you change the app. An app without an icon keeps the name of its program.
 - **The drawing of a mouse has its logo and its lights**: the logo of the maker, the strips, the wheel and the DPI lights are drawn where they are on the real mouse, and they show the colour the profile gives them. The G305, which shared the drawing of the G Pro, has its own, and the G303 Shroud, G305, G402, G603, G604 and MX518 are also shown from their side.
 
 ### Fixed

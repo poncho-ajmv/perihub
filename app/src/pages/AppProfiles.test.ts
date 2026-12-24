@@ -6,6 +6,7 @@ const api = vi.hoisted(() => ({
   setProfiles: vi.fn(),
   setupFocus: vi.fn(),
   installedGames: vi.fn(),
+  appIcons: vi.fn(),
   onFocus: vi.fn(),
 }));
 
@@ -36,6 +37,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.onFocus.mockResolvedValue(() => {});
   api.setProfiles.mockResolvedValue(undefined);
+  api.appIcons.mockResolvedValue({});
+  api.installedGames.mockResolvedValue([]);
 });
 
 afterEach(cleanup);
@@ -129,6 +132,40 @@ describe("App profiles", () => {
     await fireEvent.click(screen.getByText("Elden Ring"));
     expect(screen.getByText("There is already a rule for steam_app_1245620.")).toBeTruthy();
     expect(screen.getAllByPlaceholderText("window class")).toHaveLength(1);
+  });
+
+  it("shows the icon and name of a rule's game, and its app to change it", async () => {
+    const rules = ["cs2.exe", "other.exe"].map((app) => ({ app, lighting: null, mouse_profile: null }));
+    api.profiles.mockResolvedValue({ ...info({ kind: "supported", desktop: "Windows" }), profiles: { enabled: true, rules } });
+    api.appIcons.mockResolvedValue({ "cs2.exe": "data:image/x-icon;base64,AAAB" });
+    api.installedGames.mockResolvedValue([{ name: "Counter-Strike 2", launcher: "Steam", app: "CS2.exe", certain: true, note: null }]);
+    render(AppProfiles, { status });
+    await flush();
+    expect(api.appIcons).toHaveBeenCalledWith(["cs2.exe", "other.exe"]);
+    expect(screen.getByText("Counter-Strike 2")).toBeTruthy();
+    // Without an icon the field stays.
+    const names = () => screen.getAllByPlaceholderText("game.exe").map((i) => (i as HTMLInputElement).value);
+    expect(names()).toEqual(["other.exe"]);
+    await fireEvent.click(screen.getByRole("button", { name: "App or game: Counter-Strike 2" }));
+    expect(names()).toEqual(["cs2.exe", "other.exe"]);
+    await fireEvent.blur(screen.getAllByPlaceholderText("game.exe")[0]);
+    expect(names()).toEqual(["other.exe"]);
+    expect(api.setProfiles).not.toHaveBeenCalled();
+  });
+
+  it("names the program when two games share it or the games cannot be read", async () => {
+    const rules = [{ app: "launcher.exe", lighting: null, mouse_profile: null }];
+    api.profiles.mockResolvedValue({ ...info({ kind: "supported", desktop: "Windows" }), profiles: { enabled: true, rules } });
+    api.appIcons.mockResolvedValue({ "launcher.exe": "data:image/x-icon;base64,AAAB" });
+    const game = { launcher: "Steam", app: "launcher.exe", certain: false, note: null };
+    api.installedGames.mockResolvedValueOnce([{ ...game, name: "One" }, { ...game, name: "Two" }]).mockRejectedValueOnce("no");
+    for (let i = 0; i < 2; i++) {
+      const page = render(AppProfiles, { status });
+      await flush();
+      expect(screen.getByText("launcher.exe")).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
+      page.unmount();
+    }
   });
 
   it("saves an edit made just before the page is left, once", async () => {

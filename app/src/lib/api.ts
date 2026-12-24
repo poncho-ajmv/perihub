@@ -1589,6 +1589,8 @@ export const api = {
     invoke<void>("profiles_set", { profiles }),
   /** Games installed through Steam, the Epic Games Launcher, Lutris and Heroic (reads their files only). */
   installedGames: () => invoke<InstalledGame[]>("games_installed"),
+  /** The icon of each of these apps as a data: address; an app without one is left out. */
+  appIcons: (apps: string[]) => invoke<Record<string, string>>("app_icons", { apps }),
   /** Runs the step a "setup" FocusSupport offers; resolves with what to tell the user. */
   setupFocus: () => invoke<string>("profiles_setup_focus"),
   onFocus: (handler: (app: string | null) => void): Promise<UnlistenFn> =>
