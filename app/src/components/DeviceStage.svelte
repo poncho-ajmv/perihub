@@ -7,15 +7,16 @@
     mouse: boolean;
     /** The Logitech product id; the drawing is a plain mouse without one. */
     productId?: number | null;
+    model?: string;
     children: Snippet;
   }
 
-  let { mouse, productId = null, children }: Props = $props();
+  let { mouse, productId = null, model, children }: Props = $props();
 </script>
 
 {#if mouse}
   <div class="device-stage">
-    <div class="picture"><MouseDrawing productId={productId ?? 0} /></div>
+    <div class="picture"><MouseDrawing productId={productId ?? 0} {model} /></div>
     <div class="controls">{@render children()}</div>
   </div>
 {:else}

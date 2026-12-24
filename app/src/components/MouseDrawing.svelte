@@ -25,14 +25,29 @@
     "mx518": [0xc08e],
   };
 
-  const nameOf = (productId: number) => Object.keys(DRAWINGS).find((n) => DRAWINGS[n].includes(productId)) ?? "generic";
+  /** The other brands, by model name: only the models that have the shell of the one that was drawn. */
+  const MODELS: [RegExp, string][] = [
+    [/DeathAdder V[34]/, "deathadder-v3"],
+    [/DeathAdder (?!V2)/, "deathadder"],
+    [/Viper V3/, "viper-v3"],
+    [/Basilisk V3/, "basilisk"],
+    [/Cobra/, "cobra"],
+    [/Naga Left/, "naga-left"],
+    [/Naga (X|Trinity)/, "naga"],
+    [/Rival 3( |$)/, "rival-3"],
+    [/Rival 7[01]0/, "rival-700"],
+    [/Sensei (310|TEN)/, "sensei"],
+  ];
+
+  export const nameOf = (productId: number, model = "") =>
+    Object.keys(DRAWINGS).find((n) => DRAWINGS[n].includes(productId)) ?? MODELS.find(([name]) => name.test(model))?.[1] ?? "generic";
 
   /** Buttons that hardly show from above: they have a second drawing, "<name>-side.svg", of the mouse from its left. */
   const SIDE_BUTTONS: Record<string, number[]> = { "g502-x": [3, 4, 5] };
   export const sideButtons = (productId: number) => SIDE_BUTTONS[nameOf(productId)] ?? [];
 
-  async function load(productId: number, side: boolean): Promise<string> {
-    return (await files[`../assets/mice/${nameOf(productId)}${side ? "-side" : ""}.svg`]()).replace(/<\/?svg[^>]*>/g, "");
+  async function load(productId: number, side: boolean, model?: string): Promise<string> {
+    return (await files[`../assets/mice/${nameOf(productId, model)}${side ? "-side" : ""}.svg`]()).replace(/<\/?svg[^>]*>/g, "");
   }
 </script>
 
@@ -41,6 +56,8 @@
 
   interface Props {
     productId: number;
+    /** For the brands other than Logitech, whose product ids are not in the list. */
+    model?: string;
     /** Without buttons to choose, only the mouse is drawn. */
     count?: number;
     /** The mouse from its left, with only its side buttons. */
@@ -52,7 +69,7 @@
     onpick?: (button: number) => void;
     onhover?: (button: number | null) => void;
   }
-  let { productId, count = 0, side = false, selected = -1, hovered = null, spots = $bindable([]), onpick, onhover }: Props = $props();
+  let { productId, model, count = 0, side = false, selected = -1, hovered = null, spots = $bindable([]), onpick, onhover }: Props = $props();
 
   let art = $state("");
   let host = $state<SVGGElement>();
@@ -61,7 +78,7 @@
 
   $effect(() => {
     let current = true;
-    load(productId, side).then((a) => current && (art = a));
+    load(productId, side, model).then((a) => current && (art = a));
     return () => (current = false);
   });
 

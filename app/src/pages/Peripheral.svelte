@@ -476,7 +476,7 @@
     {/if}
 
     {#if !info.readable}
-      <DeviceStage mouse={info.kind === "mouse"}>
+      <DeviceStage mouse={info.kind === "mouse"} model={info.model}>
       <div class="dev-grid">
         <div class="dev-col">
           {#if info.details?.length}
@@ -495,7 +495,7 @@
       </div>
       </DeviceStage>
     {:else}
-      <DeviceStage mouse={info.kind === "mouse"}>
+      <DeviceStage mouse={info.kind === "mouse"} model={info.model}>
       <div class="dev-grid">
         <div class="dev-col">
           {#if shown.dpi_levels.length > 0 || info.limits.dpi || shown.polling_hz !== null || info.limits.polling_hz.length > 0 || info.limits.options.length > 0}
