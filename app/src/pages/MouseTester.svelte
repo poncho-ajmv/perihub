@@ -395,8 +395,8 @@
   }
 
   .stats {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 4px 28px;
   }
 
