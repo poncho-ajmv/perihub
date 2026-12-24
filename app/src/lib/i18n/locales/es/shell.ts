@@ -86,7 +86,7 @@ export default {
   "shell.nav.logitechMouse": "Ratón Logitech",
   "shell.nav.otherDevice": "Otro dispositivo",
   "shell.nav.tools": "Herramientas",
-  "shell.nav.testDevice": "Test my device",
+  "shell.nav.testDevice": "Probar mi dispositivo",
   "shell.nav.mouseTester": "Probador de ratón",
   "shell.nav.appProfiles": "Perfiles por aplicación",
   "shell.nav.settings": "Ajustes",
