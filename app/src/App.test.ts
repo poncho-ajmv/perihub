@@ -681,3 +681,75 @@ describe("A save test that did not finish", () => {
     expect(notice).toContain("Read-only mode is on: turn it off and PeriHub puts 500 DPI back.");
   });
 });
+
+describe("Leaving a page", () => {
+  const button = { type: "mouse", button: 1 } as const;
+  const g300 = {
+    product_id: 0xc246, model: "G300", active_profile: 1, active_level: 0, active_raw: "", editable: true, pending_undo: false,
+    profiles: [{
+      number: 1, color: "#ffffff", report_rate_hz: 1000, dpi_levels: [500, 1000], default_level: 0, shift_dpi: null, shift_byte: 0, raw: "",
+      buttons: Array.from({ length: 9 }, () => button),
+    }],
+  };
+  const title = () => document.querySelector("h1")?.textContent;
+  const press = async (name: string | RegExp) => {
+    await fireEvent.click(screen.getByRole("button", { name }));
+    await wait();
+  };
+  // The browser reports a step back through the same event.
+  const goTo = async (hash: string) => {
+    history.replaceState(null, "", hash);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await wait();
+  };
+  async function edit() {
+    calls.status = vi.fn(async () => ({ ...empty(), g300 }));
+    render(App);
+    await wait();
+    await press("Edit");
+    await fireEvent.change(document.querySelector(".editor select")!, { target: { value: "#ff0000" } });
+    await wait();
+  }
+
+  it("asks before unsaved changes are lost, and keeps them when the user stays", async () => {
+    await edit();
+    await press(/Mouse tester/);
+    expect(title()).toBe("Logitech G300");
+    await press("Keep editing");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect((document.querySelector(".editor select") as HTMLSelectElement).value).toBe("#ff0000");
+    await press(/Mouse tester/);
+    await press("Discard");
+    expect(title()).toBe("Mouse tester");
+    // Nothing is unsaved on the next page.
+    await press(/App profiles/);
+    expect(title()).toBe("App profiles");
+  });
+
+  it("makes each page a step of the history", async () => {
+    calls.status = vi.fn(async () => empty());
+    const before = history.length;
+    render(App);
+    await wait();
+    await press(/Mouse tester/);
+    await press(/Mouse tester/);
+    await press(/^Settings/);
+    expect(history.length).toBe(before + 2);
+    await goTo("#tester");
+    expect(title()).toBe("Mouse tester");
+  });
+
+  it("does not let Back lose changes, nor close the question that counts down to an undo", async () => {
+    await edit();
+    await goTo("#tester");
+    expect(title()).toBe("Logitech G300");
+    await press("Keep editing");
+    const keep = document.createElement("div");
+    keep.setAttribute("role", "alertdialog");
+    document.body.append(keep);
+    await goTo("#tester");
+    expect(title()).toBe("Logitech G300");
+    expect(screen.queryByText("Keep editing")).toBeNull();
+    keep.remove();
+  });
+});

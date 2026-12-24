@@ -98,6 +98,8 @@ export default {
   "shell.usb.leftover": "Bir USB kaydı tamamlanmadı ve USBPcap hâlâ kurulu. PeriHub onu şimdi kaldırabilir (Windows yönetici hakları ister; USB cihazları birkaç saniyeliğine bağlantıyı keser).",
   "shell.usb.removing": "Kaldırılıyor…",
   "shell.usb.remove": "USBPcap'i kaldır",
+  "shell.unsaved.text": "Bu sayfadan ayrılırsanız değişiklikleriniz kaybolur.",
+  "shell.unsaved.stay": "Düzenlemeye devam et",
   "shell.close": "Kapat",
   "shell.readOnly.title": "Salt okunur kip açık.",
   "shell.readOnly.text": "PeriHub cihazlarınızı okur ama onlara hiçbir değişiklik göndermez.",

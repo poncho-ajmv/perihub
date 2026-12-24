@@ -6,6 +6,8 @@
   import { dismissNotice, openNotice, updates } from "./lib/updates.svelte";
   import UpdateNotice from "./components/UpdateNotice.svelte";
   import { followReadOnly, readOnly, setReadOnly } from "./lib/readOnly.svelte";
+  import { unsaved } from "./lib/unsaved.svelte";
+  import LeaveDialog from "./components/LeaveDialog.svelte";
   import Keyboard from "./pages/Keyboard.svelte";
   import AppProfiles from "./pages/AppProfiles.svelte";
   import GameLighting from "./pages/GameLighting.svelte";
@@ -118,11 +120,34 @@
   /** And the step the prompt asks for: what this computer has not sent for that device yet. */
   let wizardStartAt = $state<MissingStep | null>(null);
 
+  /** Where the user asked to go while the page had unsaved changes. */
+  let leaving = $state<{ page: Page; tab?: string } | null>(null);
+  /** The address of the page on screen, to go back to it when leaving is refused. */
+  let address = location.hash;
+
+  /** Whether the page shown now is the one asked for, also when it was opened without an address. */
+  const isHere = (next: Page | null, nextTab?: string) =>
+    next === page &&
+    nextTab === (tab ?? (page === "peripheral" && peripheralShown ? peripheralTab(peripheralShown.key) : undefined));
+
   function go(next: Page, nextTab?: string) {
+    if (unsaved.on && !isHere(next, nextTab)) {
+      leaving = { page: next, tab: nextTab };
+      return;
+    }
     if (next !== "wizard") wizardStart = wizardStartAt = null;
     page = next;
     tab = nextTab;
-    history.replaceState(null, "", nextTab ? `#${next}:${nextTab}` : `#${next}`);
+    address = nextTab ? `#${next}:${nextTab}` : `#${next}`;
+    // Each page is a step of the history: Back, also the mouse's own button, returns to the one before.
+    if (address !== location.hash) history.pushState(null, "", address);
+  }
+
+  function leave() {
+    const to = leaving!;
+    leaving = null;
+    unsaved.on = false;
+    go(to.page, to.tab);
   }
 
   let status = $state<DeviceStatus>({
@@ -350,8 +375,17 @@
       .then(showUnfinished, () => {});
     const unlistenSaveTest = api.onSaveTestResults(() => void api.saveTestResults().then(showUnfinished, () => {}));
     const onHash = () => {
-      const [next, nextTab] = fromHash();
-      page = next ?? (loaded ? firstPage() : null);
+      const [hashPage, nextTab] = fromHash();
+      const next = hashPage ?? (loaded ? firstPage() : null);
+      // A page asking whether to keep a save counts down to its undo: Back must not close it.
+      const asking = !!document.querySelector('[role="alertdialog"]');
+      if (!isHere(next, nextTab) && (asking || unsaved.on)) {
+        history.pushState(null, "", address || location.pathname + location.search);
+        if (!asking && next) leaving = { page: next, tab: nextTab };
+        return;
+      }
+      address = location.hash;
+      page = next;
       tab = nextTab;
     };
     window.addEventListener("hashchange", onHash);
@@ -618,7 +652,7 @@
       <Icon name="star" />
       <span class="name">{t("gameLighting.nav")}</span>
     </button>
-    <div class="grow"></div>
+    <div class="foot">
     <button class:active={page === "settings"} aria-current={page === "settings" ? "page" : undefined} onclick={() => go("settings")}>
       <Icon name="settings" />
       <!-- The update chip goes under the name: next to it, a long word (Aggiornamento, Atualização) ran out of the
@@ -629,6 +663,7 @@
       </span>
     </button>
     <Community />
+    </div>
   </nav>
 
   <main use:smoothWheel={page + ":" + (tab ?? "")}>
@@ -767,6 +802,10 @@
   </main>
 </div>
 
+{#if leaving}
+  <LeaveDialog onstay={() => (leaving = null)} onleave={leave} />
+{/if}
+
 {#if whatsNew}
   <WhatsNewDialog notes={whatsNew} onclose={closeWhatsNew} />
 {/if}
@@ -782,11 +821,26 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 20px 14px 16px;
+    padding: 20px 14px 0;
     background: var(--sidebar);
     border-right: 1px solid var(--line);
     overflow-y: auto;
     scroll-behavior: smooth;
+    scroll-padding-bottom: 116px;
+  }
+
+  /* Settings stays in reach however many devices are listed above it. */
+  .foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: auto;
+    padding: 8px 0 12px;
+    border-top: 1px solid var(--line);
+    background: var(--sidebar);
   }
 
   nav h3 {
@@ -921,7 +975,7 @@
   }
 
   @media (max-height: 740px) {
-    nav { padding: 10px; gap: 2px; }
+    nav { padding: 10px 10px 0; gap: 2px; }
     nav h3, nav .brand + h3 { margin-top: 8px; padding-top: 6px; }
     nav button { padding-block: 6px; }
     main { --pad-y: 14px; }

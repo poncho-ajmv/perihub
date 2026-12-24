@@ -20,6 +20,7 @@
   import { t, type MessageKey } from "../lib/i18n/index.svelte";
   import { acceptNoWarranty, noWarrantyAccepted } from "../lib/noWarranty";
   import { readOnly } from "../lib/readOnly.svelte";
+  import { watchUnsaved } from "../lib/unsaved.svelte";
   import type { StatusKind } from "../lib/status";
 
   const DISCUSSIONS_URL = "https://github.com/hex-dump/perihub/discussions";
@@ -84,6 +85,7 @@
   /** The game whose effects and setup are shown under the games. */
   let picked = $state<LightingGame>("cs2");
   let dirty = $derived(!!info && JSON.stringify(info.config) !== JSON.stringify(draft));
+  watchUnsaved(() => dirty);
   let canPreview = $derived(
     !!info &&
       !!status &&

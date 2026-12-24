@@ -100,6 +100,8 @@ export default {
   "shell.usb.leftover": "Nagrywanie USB nie zostało dokończone, a USBPcap nadal jest zainstalowany. PeriHub może go teraz usunąć (Windows poprosi o uprawnienia administratora, a urządzenia USB rozłączą się na kilka sekund).",
   "shell.usb.removing": "Usuwanie…",
   "shell.usb.remove": "Usuń USBPcap",
+  "shell.unsaved.text": "Jeśli opuścisz tę stronę, zmiany zostaną utracone.",
+  "shell.unsaved.stay": "Kontynuuj edycję",
   "shell.close": "Zamknij",
   "shell.readOnly.title": "Tryb tylko do odczytu jest włączony.",
   "shell.readOnly.text": "PeriHub odczytuje twoje urządzenia, ale nie wysyła do nich żadnych zmian.",

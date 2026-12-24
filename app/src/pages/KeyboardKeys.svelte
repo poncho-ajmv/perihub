@@ -14,6 +14,7 @@
   import KeyAccessPermission from "../components/KeyAccessPermission.svelte";
   import SoftMacros from "../components/SoftMacros.svelte";
   import { readOnly } from "../lib/readOnly.svelte";
+  import { watchUnsaved } from "../lib/unsaved.svelte";
   import { t, type MessageKey } from "../lib/i18n/index.svelte";
 
   interface Props {
@@ -152,6 +153,7 @@
       Object.entries(d).map(([usage, binding]): KeyChange => ({ layer: l, source: Number(usage), binding })),
     ),
   );
+  watchUnsaved(() => pending.length > 0);
 
   async function save() {
     busy = t("devices.keys.saving");

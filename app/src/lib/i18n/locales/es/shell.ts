@@ -99,6 +99,8 @@ export default {
   "shell.usb.leftover": "Una grabación USB no terminó y USBPcap sigue instalado. PeriHub puede quitarlo ahora (Windows pide derechos de administrador; los dispositivos USB se desconectan un par de segundos).",
   "shell.usb.removing": "Quitando…",
   "shell.usb.remove": "Quitar USBPcap",
+  "shell.unsaved.text": "Si sales de esta página, se pierden los cambios.",
+  "shell.unsaved.stay": "Seguir editando",
   "shell.close": "Cerrar",
   "shell.readOnly.title": "El modo de solo lectura está activado.",
   "shell.readOnly.text": "PeriHub lee tus dispositivos, pero no les envía ningún cambio.",

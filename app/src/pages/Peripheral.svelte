@@ -27,6 +27,7 @@
   import { keyActionLabel, type KeyCap } from "../lib/keys";
   import KeyRemap from "../components/KeyRemap.svelte";
   import { readOnly } from "../lib/readOnly.svelte";
+  import { watchUnsaved } from "../lib/unsaved.svelte";
   import { MAX_PROFILE_NAME_LENGTH, profileName, setProfileName } from "../lib/profileNames.svelte";
   import { t } from "../lib/i18n/index.svelte";
 
@@ -73,6 +74,7 @@
   let draftProfile: number | null = null;
   const shown = $derived(draft ?? info?.settings ?? null);
   const changed = $derived(!!draft && !!info && JSON.stringify(draft) !== JSON.stringify(info.settings));
+  watchUnsaved(() => changed);
 
   // Another device, or the same one opened again: what was read and edited before is old.
   const opened = $derived(initial ? `${initial.key}-${initial.editable}` : "gone");

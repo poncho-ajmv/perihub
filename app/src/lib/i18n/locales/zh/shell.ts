@@ -97,6 +97,8 @@ export default {
   "shell.usb.leftover": "一次 USB 录制未完成，USBPcap 仍处于安装状态。PeriHub 现在可以移除它（Windows 会要求管理员权限；USB 设备会断开几秒钟）。",
   "shell.usb.removing": "正在移除…",
   "shell.usb.remove": "移除 USBPcap",
+  "shell.unsaved.text": "离开此页面后，你的更改将丢失。",
+  "shell.unsaved.stay": "继续编辑",
   "shell.close": "关闭",
   "shell.readOnly.title": "只读模式已开启。",
   "shell.readOnly.text": "PeriHub 会读取你的设备，但不会向它们发送任何更改。",

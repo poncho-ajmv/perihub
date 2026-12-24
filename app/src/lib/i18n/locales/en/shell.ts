@@ -98,6 +98,8 @@ export default {
   "shell.usb.leftover": "A USB recording did not finish, and USBPcap is still installed. PeriHub can remove it now (Windows asks for administrator rights; USB devices disconnect for a couple of seconds).",
   "shell.usb.removing": "Removing…",
   "shell.usb.remove": "Remove USBPcap",
+  "shell.unsaved.text": "If you leave this page, your changes are lost.",
+  "shell.unsaved.stay": "Keep editing",
   "shell.close": "Close",
   "shell.readOnly.title": "Read-only mode is on.",
   "shell.readOnly.text": "PeriHub reads your devices but sends them no changes.",

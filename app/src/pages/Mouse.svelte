@@ -25,6 +25,7 @@
   import { acceptNoWarranty, noWarrantyAccepted } from "../lib/noWarranty";
   import KeepChangesDialog from "../components/KeepChangesDialog.svelte";
   import { readOnly } from "../lib/readOnly.svelte";
+  import { watchUnsaved } from "../lib/unsaved.svelte";
   import {
     logitechMouseKey,
     MAX_PROFILE_NAME_LENGTH,
@@ -176,6 +177,7 @@
   const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
   const savedSettings = $derived(mouse?.profiles.find((p) => p.number === selected)?.settings ?? null);
   const dirty = $derived(!!draft && JSON.stringify(draft) !== JSON.stringify(savedSettings));
+  watchUnsaved(() => dirty || Object.keys(drafts).length > 0);
   const leftClickMissing = $derived(!!draft && !draft.buttons.some((b) => b.type === "mouse" && b.button === 1));
 
   // Shown next to Save, where it does not move the page, and only for a few seconds.
