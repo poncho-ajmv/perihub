@@ -905,6 +905,12 @@ pub async fn games_installed() -> CmdResult<Vec<perihub_core::games::InstalledGa
     blocking(|| Ok(perihub_core::games::installed_games())).await
 }
 
+/// The icons of these apps, for the rules of App profiles; an app without one is left out.
+#[tauri::command]
+pub async fn app_icons(apps: Vec<String>) -> CmdResult<std::collections::HashMap<String, String>> {
+    blocking(move || Ok(perihub_core::app_icons::app_icons(&apps))).await
+}
+
 /// The one-time step that makes detecting the focused app possible (on GNOME: installing and
 /// enabling PeriHub's Shell extension). Returns what to tell the user.
 #[tauri::command]
@@ -1259,6 +1265,7 @@ mod tests {
         "app_open_release_notes",
         "app_quit",
         "games_installed",
+        "app_icons",
     ];
 
     /// The commands of this file, with their bodies.
