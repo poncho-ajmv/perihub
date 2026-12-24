@@ -11,6 +11,7 @@
   import ExperimentalNotice from "../components/ExperimentalNotice.svelte";
   import Section from "../components/Section.svelte";
   import DeviceStage from "../components/DeviceStage.svelte";
+  import { brandLights } from "../lib/mouseLights";
   import NoteChip from "../components/NoteChip.svelte";
   import ActionBar from "../components/ActionBar.svelte";
   import DeviceTestReport from "../components/DeviceTestReport.svelte";
@@ -495,7 +496,7 @@
       </div>
       </DeviceStage>
     {:else}
-      <DeviceStage mouse={info.kind === "mouse"} model={info.model}>
+      <DeviceStage mouse={info.kind === "mouse"} model={info.model} lights={brandLights(info.limits.leds, shown.leds)}>
       <div class="dev-grid">
         <div class="dev-col">
           {#if shown.dpi_levels.length > 0 || info.limits.dpi || shown.polling_hz !== null || info.limits.polling_hz.length > 0 || info.limits.options.length > 0}

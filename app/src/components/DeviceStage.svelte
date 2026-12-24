@@ -2,6 +2,7 @@
   // A mouse's drawing beside its settings. A keyboard has its own drawing above them (components/KeyboardDeck.svelte).
   import type { Snippet } from "svelte";
   import { t } from "../lib/i18n/index.svelte";
+  import type { MouseLights } from "../lib/mouseLights";
   import MouseDrawing, { hasSide } from "./MouseDrawing.svelte";
 
   interface Props {
@@ -9,17 +10,18 @@
     /** The Logitech product id; the drawing is a plain mouse without one. */
     productId?: number | null;
     model?: string;
+    lights?: MouseLights;
     children: Snippet;
   }
 
-  let { mouse, productId = null, model, children }: Props = $props();
+  let { mouse, productId = null, model, lights, children }: Props = $props();
   let fromSide = $state(false);
 </script>
 
 {#if mouse}
   <div class="device-stage">
     <div class="picture">
-      <MouseDrawing productId={productId ?? 0} {model} side={fromSide} />
+      <MouseDrawing productId={productId ?? 0} {model} {lights} side={fromSide} />
       {#if hasSide(productId ?? 0, model)}
         <div class="segmented">
           <button class:active={!fromSide} aria-pressed={!fromSide} onclick={() => (fromSide = false)}>{t("mouse.buttons.fromTop")}</button>
