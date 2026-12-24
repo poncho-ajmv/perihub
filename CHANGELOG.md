@@ -11,6 +11,7 @@ GitHub are made from them (python3 tools/release.py notes X.Y.Z); CI checks the 
 - **The drawing of a mouse has its logo and its lights**: the logo of the maker, the strips, the wheel and the DPI lights are drawn where they are on the real mouse, and they show the colour the profile gives them. The G305, which shared the drawing of the G Pro, has its own, and the G303 Shroud, G305, G402, G603, G604 and MX518 are also shown from their side.
 
 ### Fixed
+- **App profiles pick the right program of a Steam game** that keeps it deeper in its folder: for Marvel Rivals the rule was made for its launcher, so nothing changed while playing.
 - A Logitech G Pro X Superlight with firmware BL1 25.01.0018 no longer says that its lighting zones could not be read ([#379](https://github.com/hex-dump/perihub/issues/379)). That firmware lists the colour LED feature (HID++ `0x8070`) as hidden on a mouse without lights and answers it with an error. PeriHub now ignores that error when the feature is hidden.
 
 ## 0.18.0 — 2026-12-23

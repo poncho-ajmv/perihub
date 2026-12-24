@@ -6,7 +6,7 @@
 //! detection reports: the executable name on Windows, the window class on Linux. A game's window
 //! class cannot be known without running it, so each game says whether the id is certain.
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -251,26 +251,30 @@ const NOT_THE_GAME: [&str; 19] = [
 const NOT_GAME_FOLDERS: [&str; 5] = ["redist", "directx", "dotnet", "installer", "prereq"];
 
 /// How deep below the game's folder to look: Unreal games keep the real program in
-/// <Name>/Binaries/Win64.
-const EXE_DEPTH: usize = 3;
+/// <Name>/Binaries/Win64, and some put all of it one folder deeper.
+const EXE_DEPTH: usize = 4;
 
 /// Every program of a game's folder that may be the game: (size, file, is an Unreal
-/// "-Win64-Shipping" program). The game's folder is searched down to [`EXE_DEPTH`] levels.
+/// "-Win64-Shipping" program). The game's folder is searched down to [`EXE_DEPTH`] levels, the nearest first, so
+/// that a big folder deep down never uses up the budget before the programs above it are seen.
 fn exes_in(folder: &Path) -> Vec<(u64, PathBuf, bool)> {
-    fn walk(dir: &Path, depth: usize, out: &mut Vec<(u64, PathBuf, bool)>, budget: &mut usize) {
-        let Ok(entries) = fs::read_dir(dir) else { return };
+    let mut out = Vec::new();
+    let mut budget = 20_000;
+    let mut folders = VecDeque::from([(folder.to_path_buf(), 0)]);
+    while let Some((dir, depth)) = folders.pop_front() {
+        let Ok(entries) = fs::read_dir(dir) else { continue };
         let mut entries: Vec<_> = entries.flatten().collect();
         entries.sort_by_key(|e| e.file_name());
         for e in entries {
-            if *budget == 0 {
-                return;
+            if budget == 0 {
+                return out;
             }
-            *budget -= 1;
+            budget -= 1;
             let lower = e.file_name().to_string_lossy().to_lowercase();
             let Ok(kind) = e.file_type() else { continue };
             if kind.is_dir() {
                 if depth < EXE_DEPTH && !NOT_GAME_FOLDERS.iter().any(|s| lower.contains(s)) {
-                    walk(&e.path(), depth + 1, out, budget);
+                    folders.push_back((e.path(), depth + 1));
                 }
             } else if lower.ends_with(".exe") && !NOT_THE_GAME.iter().any(|s| lower.contains(s)) {
                 let shipping = lower.ends_with("-shipping.exe");
@@ -278,8 +282,6 @@ fn exes_in(folder: &Path) -> Vec<(u64, PathBuf, bool)> {
             }
         }
     }
-    let mut out = Vec::new();
-    walk(folder, 0, &mut out, &mut 20_000);
     out
 }
 
@@ -995,6 +997,14 @@ mod tests {
         let unreal = library.join("steamapps/common/UnrealThing");
         put(unreal.join("Thing.exe"), "0123");
         put(unreal.join("Thing/Binaries/Win64/Thing-Win64-Shipping.exe"), "0123456789012345");
+        // The same, one folder deeper (Marvel Rivals).
+        put(
+            library.join("steamapps/appmanifest_3.acf"),
+            "\"AppState\" { \"appid\" \"3\" \"name\" \"Deep Thing\" \"installdir\" \"DeepThing\" }",
+        );
+        let deep = library.join("steamapps/common/DeepThing");
+        put(deep.join("Deep_Launcher.exe"), "0123456789012345678901234567");
+        put(deep.join("DeepGame/Deep/Binaries/Win64/Deep-Win64-Shipping.exe"), "0123");
         put(unreal.join("Engine/Binaries/Win64/CrashReportClient.exe"), "0123456789012345678901234567");
         // A manifest without a folder name never takes another game's program.
         put(library.join("steamapps/appmanifest_2.acf"), "\"AppState\" { \"appid\" \"2\" \"name\" \"No Folder\" }");
@@ -1007,6 +1017,7 @@ mod tests {
             [
                 // Two programs outside Redist folders: the bigger one, and not sure.
                 row("Cyberpunk 2077", "REDprelauncher.exe", false),
+                row("Deep Thing", "Deep-Win64-Shipping.exe", true),
                 row("Unreal Thing", "Thing-Win64-Shipping.exe", true),
             ]
         );
