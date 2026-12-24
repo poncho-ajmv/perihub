@@ -74,11 +74,21 @@ export interface AppRule {
   lighting: string | null;
   /** Mouse onboard profile to activate, or null to keep it as it is. */
   mouse_profile: number | null;
+  /** What the user calls it, and the kind it is listed under, when changed or added by hand. */
+  name?: string;
+  kind?: AppKind;
+  /** Windows: the program's file and the game's folder. Any program in the folder is the game. */
+  path?: string;
+  folder?: string;
 }
+
+export type AppKind = "game" | "office" | "design" | "code" | "internet" | "other";
 
 export interface AppProfiles {
   enabled: boolean;
   rules: AppRule[];
+  /** Mouse profile while no rule matches, or null to go back to the one it had. */
+  other_mouse_profile?: number | null;
 }
 
 export type FocusSupport =
@@ -101,7 +111,7 @@ export interface ProfilesInfo {
 
 export interface InstalledGame {
   name: string;
-  /** "Steam", "Epic", "Lutris" or "Heroic". */
+  /** "Steam", "Epic", "Lutris" or "Heroic"; empty when no launcher lists it. */
   launcher: string;
   /** Executable name on Windows, window class on Linux. */
   app: string;
@@ -109,6 +119,10 @@ export interface InstalledGame {
   certain: boolean;
   /** Why it is not certain. */
   note: string | null;
+  kind: AppKind;
+  /** The program's file and the game's folder, when they are known. */
+  exe: string | null;
+  folder: string | null;
 }
 
 export type GsiGame = "cs2" | "dota2";
@@ -1587,8 +1601,10 @@ export const api = {
   profiles: () => invoke<ProfilesInfo>("profiles_get"),
   setProfiles: (profiles: AppProfiles) =>
     invoke<void>("profiles_set", { profiles }),
-  /** Games installed through Steam, the Epic Games Launcher, Lutris and Heroic (reads their files only). */
-  installedGames: () => invoke<InstalledGame[]>("games_installed"),
+  /** The games and, on Windows, the other programs installed here (reads files and the registry only). */
+  installedApps: () => invoke<InstalledGame[]>("apps_installed"),
+  /** Windows: asks for a program's file; null if nothing was chosen. */
+  chooseApp: () => invoke<InstalledGame | null>("app_choose"),
   /** The icon of each of these apps as a data: address; an app without one is left out. */
   appIcons: (apps: string[]) => invoke<Record<string, string>>("app_icons", { apps }),
   /** Runs the step a "setup" FocusSupport offers; resolves with what to tell the user. */

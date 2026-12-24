@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount } from "svelte";
+  import Icon from "../components/Icon.svelte";
   import { copyText } from "../lib/clipboard";
-  import { api, debounce, errorText, type AppProfiles, type DeviceStatus, type InstalledGame, type ProfilesInfo } from "../lib/api";
-    import { t } from "../lib/i18n/index.svelte";
+  import { api, debounce, errorText, type AppKind, type AppProfiles, type AppRule, type DeviceStatus, type InstalledGame, type ProfilesInfo } from "../lib/api";
+  import { t } from "../lib/i18n/index.svelte";
   import { logitechMouseKey, profileName } from "../lib/profileNames.svelte";
 
   interface Props {
@@ -17,40 +18,32 @@
   let settingUp = $state(false);
   let setupMessage = $state<string | null>(null);
   let copied = $state(false);
-  let games = $state<InstalledGame[] | null>(null);
-  let pickingGame = $state(false);
-  let gameSearch = $state("");
-  let gameMessage = $state<string | null>(null);
-
+  /** What is installed here; null while it is being looked for. */
+  let apps = $state<InstalledGame[] | null>(null);
   let icons = $state<Record<string, string>>({});
-  /** The rule whose app is being typed: the others show their icon in its place. */
+  let kind = $state<AppKind | "all">("all");
+  let search = $state("");
+  /** The rule whose name, category and program are being changed. */
   let editing = $state<number | null>(null);
 
-  const loadGames = () => api.installedGames().then((found) => (games = found));
+  const KINDS: Record<AppKind, string> = $derived({
+    game: t("settings.appProfiles.kind.game"),
+    office: t("settings.appProfiles.kind.office"),
+    design: t("settings.appProfiles.kind.design"),
+    code: t("settings.appProfiles.kind.code"),
+    internet: t("settings.appProfiles.kind.internet"),
+    other: t("settings.appProfiles.kind.rest"),
+  });
+  const ORDER: AppKind[] = ["game", "office", "design", "code", "internet", "other"];
 
-  /** The icon and the game's name are only a help: without an icon, the field with the app stays. */
-  function loadIcons(apps: string[]) {
-    const wanted = apps.filter((a) => a.trim() && !icons[a]);
-    if (!wanted.length) return;
-    api.appIcons(wanted).then((found) => Object.assign(icons, found), () => {});
-    if (!games) loadGames().catch(() => {});
+  /** An icon is only a help: without one, the name is enough. */
+  function loadIcons(wanted: string[]) {
+    const missing = wanted.filter((a) => a.trim() && !icons[a]);
+    if (missing.length) api.appIcons(missing).then((found) => Object.assign(icons, found), () => {});
   }
 
-  /** The name of the game, or of the program when no game or more than one has it. */
-  function appName(app: string) {
-    const found = (games ?? []).filter((g) => g.app.toLowerCase() === app.toLowerCase());
-    return found.length === 1 ? found[0].name : app;
-  }
-
-  /** The field that takes the place of an icon is ready to type in. */
-  function edit(node: HTMLInputElement) {
-    if (untrack(() => editing) === null) return;
-    node.focus();
-    node.select();
-  }
-
-  /** PeriHub's own window: never a useful rule. */
-  const SELF = ["perihub", "perihub.exe"];
+  /** PeriHub's own window and the Windows desktop: never a useful rule. */
+  const SELF = ["perihub", "perihub.exe", "explorer.exe"];
 
   const save = debounce((p: AppProfiles) => {
     api.setProfiles(p).then(() => (error = null), (e) => (error = errorText(e)));
@@ -65,7 +58,12 @@
       info = i;
       profiles = i.profiles;
       focused = i.focused;
-      loadIcons(i.profiles.rules.map((r) => r.app));
+      if (i.support.kind !== "supported") return;
+      loadIcons([...i.profiles.rules.map((r) => r.app), ...i.recent.slice(0, 2)]);
+      api.installedApps().then((found) => {
+        apps = found.filter((a) => !SELF.includes(a.app.toLowerCase()));
+        loadIcons(apps.map((a) => a.app));
+      }, () => (apps = []));
     }, (e) => (error = errorText(e)));
   }
 
@@ -116,42 +114,78 @@
   const mouseProfiles = $derived(mouseControllable ? mouse!.onboard.profile_count : 0);
   const profileEnabled = (n: number) => mouse?.enabled_profiles?.[n - 1] ?? true;
   const usesDisabledProfile = $derived(
-    mouseControllable && profiles.rules.some((r) => r.mouse_profile !== null && !profileEnabled(r.mouse_profile)),
+    mouseControllable && [profiles.other_mouse_profile, ...profiles.rules.map((r) => r.mouse_profile)].some((n) => n && !profileEnabled(n)),
   );
 
-  function addRule() {
-    const used = new Set(profiles.rules.map((r) => r.app.toLowerCase()));
-    const app = recentApps.find((a) => !used.has(a)) ?? "";
-    profiles.rules.push({ app, lighting: null, mouse_profile: null });
-    loadIcons([app]);
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const ruleOf = (app: string) => profiles.rules.findIndex((r) => same(r.app, app));
+
+  /** The installed app of a rule, unless two share its program. */
+  function installed(app: string) {
+    const found = (apps ?? []).filter((a) => same(a.app, app));
+    return found.length === 1 ? found[0] : undefined;
+  }
+  const nameOf = (rule: AppRule) => rule.name || installed(rule.app)?.name || rule.app || t("settings.appProfiles.appOrGame");
+  const kindOf = (rule: AppRule): AppKind => rule.kind ?? installed(rule.app)?.kind ?? "other";
+
+  const shown = (name: string, app: string, k: AppKind) => {
+    const q = search.trim().toLowerCase();
+    return (kind === "all" || kind === k) && (!q || name.toLowerCase().includes(q) || app.toLowerCase().includes(q));
+  };
+  /** A rule being changed stays on the page whatever the filter says. */
+  const shownRules = $derived(
+    profiles.rules.map((rule, i) => ({ rule, i })).filter(({ rule, i }) => i === editing || shown(nameOf(rule), rule.app, kindOf(rule))),
+  );
+  const free = $derived((apps ?? []).filter((a) => ruleOf(a.app) < 0));
+  const shownFree = $derived(
+    free.filter((a) => shown(a.name, a.app, a.kind)).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.name.localeCompare(b.name)),
+  );
+  const kinds = $derived(ORDER.filter((k) => free.some((a) => a.kind === k) || profiles.rules.some((r) => kindOf(r) === k)));
+  const last = $derived(recentApps[0]);
+
+  /** What a rule keeps of an installed app. */
+  const keep = (a: InstalledGame) => ({ app: a.app, name: a.name, kind: a.kind, path: a.exe ?? undefined, folder: a.folder ?? undefined });
+
+  function assign(app: string, mouse_profile: number | null) {
+    const i = ruleOf(app);
+    const found = installed(app);
+    if (i >= 0) profiles.rules[i].mouse_profile = mouse_profile;
+    else profiles.rules.push({ ...(found ? keep(found) : { app }), lighting: null, mouse_profile });
     changed();
   }
 
-  async function openGames() {
-    pickingGame = !pickingGame;
-    gameMessage = null;
-    if (!pickingGame || games) return;
+  function addApp() {
+    const app = recentApps.find((a) => ruleOf(a) < 0) ?? "";
+    assign(app, null);
+    loadIcons([app]);
+    editing = profiles.rules.length - 1;
+  }
+
+  async function choose(rule: AppRule) {
     try {
-      loadIcons((await loadGames()).map((g) => g.app));
+      const chosen = await api.chooseApp();
+      if (!chosen) return;
+      Object.assign(rule, keep(chosen));
+      loadIcons([chosen.app]);
+      changed();
     } catch (e) {
       error = errorText(e);
-      pickingGame = false;
     }
   }
 
-  function addGame(game: InstalledGame) {
-    if (profiles.rules.some((r) => r.app.toLowerCase() === game.app.toLowerCase())) {
-      gameMessage = t("settings.appProfiles.exists", { app: game.app });
-      return;
-    }
-    profiles.rules.push({ app: game.app, lighting: null, mouse_profile: null });
-    changed();
-    gameMessage = game.certain
-            ? t("settings.appProfiles.added", { name: game.name })
-      : t("settings.appProfiles.addedGuess", { name: game.name });
+  const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  /** The mouse profile the user named after this game. */
+  function suggested(a: InstalledGame) {
+    if (a.kind !== "game" || !mouseKey) return undefined;
+    const game = letters(a.name);
+    return Array.from({ length: mouseProfiles }, (_, i) => i + 1).find((n) => {
+      const name = letters(profileName(mouseKey, n));
+      return profileEnabled(n) && name.length > 3 && game.length > 3 && (game.includes(name) || name.includes(game));
+    });
   }
 
-    function profileLabel(n: number, customName: string): string {
+  function profileLabel(n: number): string {
+    const customName = mouseKey ? profileName(mouseKey, n) : "";
     const base = customName ? t("settings.appProfiles.profileNamed", { n, name: customName }) : t("settings.appProfiles.profile", { n });
     return profileEnabled(n) ? base : t("settings.appProfiles.profileDisabled", { profile: base });
   }
@@ -162,13 +196,22 @@
     changed();
   }
 
-  const shownGames = $derived.by(() => {
-    const q = gameSearch.trim().toLowerCase();
-    return (games ?? []).filter((g) => !q || g.name.toLowerCase().includes(q) || g.app.toLowerCase().includes(q));
-  });
-
   const value = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).value;
 </script>
+
+{#snippet picture(app: string)}
+  {#if icons[app]}<img class="icon" src={icons[app]} alt="" />{:else}<span class="icon none"></span>{/if}
+{/snippet}
+
+{#snippet mousePicker(chosen: number | null | undefined, name: string, empty: string, pick: (n: number | null) => void)}
+  <select aria-label={`${t("settings.appProfiles.colMouse")}: ${name}`} value={chosen ? String(chosen) : ""} disabled={!mouseProfiles}
+    onchange={(e) => pick(value(e) ? Number(value(e)) : null)}>
+    <option value="">{empty}</option>
+    {#each Array.from({ length: mouseProfiles }, (_, n) => n + 1) as n (n)}
+      <option value={String(n)} disabled={!profileEnabled(n)}>{profileLabel(n)}</option>
+    {/each}
+  </select>
+{/snippet}
 
 <header class="page-head">
   <h1 class="grow">{t("settings.appProfiles.title")}</h1>
@@ -209,88 +252,95 @@
         </div>
       </div>
     {:else}
-      <div class="card col">
-        <h2>{t("settings.appProfiles.rules")}</h2>
-        <p class="small muted">
-          {t("settings.appProfiles.focus.a")}<code>{focused ?? t("settings.appProfiles.none")}</code>
-          {info.support.desktop === "Windows" ? t("settings.appProfiles.exeName") : t("settings.appProfiles.windowClass")}
-        </p>
-        {#if profiles.rules.length}
-          <div class="rules">
-            <span class="small muted">{t("settings.appProfiles.colApp")}</span>
-            <span class="small muted">{t("settings.appProfiles.colLighting")}</span>
-            <span class="small muted">{t("settings.appProfiles.colMouse")}</span>
-            <span></span>
-            {#each profiles.rules as rule, i (i)}
-              {#if icons[rule.app] && editing !== i}
-                {@const name = appName(rule.app)}
-                <button class="ghost app" title={rule.app} aria-label={`${t("settings.appProfiles.appOrGame")}: ${name}`} onclick={() => (editing = i)}>
-                  <img src={icons[rule.app]} alt="" />
-                  <span>{name}</span>
-                </button>
-              {:else}
-              <input {@attach edit} onfocus={() => (editing = i)} onblur={() => { editing = null; loadIcons([rule.app]); }}
-                list="recent-apps" aria-label={t("settings.appProfiles.appOrGame")} placeholder={info.support.desktop === "Windows" ? "game.exe" : t("settings.appProfiles.windowClass2")}
-                value={rule.app} oninput={(e) => { rule.app = value(e); changed(); }} />
-              {/if}
-              <select value={rule.lighting ?? ""} onchange={(e) => { rule.lighting = value(e) || null; changed(); }}>
-                <option value="">{t("settings.appProfiles.dontChange")}</option>
-                {#each info.presets as name (name)}
-                  <option value={name}>{name}</option>
-                {/each}
-              </select>
-              <select value={rule.mouse_profile === null ? "" : String(rule.mouse_profile)} disabled={!mouseProfiles}
-                onchange={(e) => { rule.mouse_profile = value(e) ? Number(value(e)) : null; changed(); }}>
-                <option value="">{t("settings.appProfiles.dontChange")}</option>
-                {#each Array.from({ length: mouseProfiles }, (_, n) => n + 1) as n (n)}
-                  {@const customName = mouseKey ? profileName(mouseKey, n) : ""}
-                  <option value={String(n)} disabled={!profileEnabled(n)}>
-                    {profileLabel(n, customName)}
-                  </option>
-                {/each}
-              </select>
-              <button class="ghost" aria-label={t("settings.appProfiles.removeRule")} title={t("settings.appProfiles.remove")} onclick={() => removeRule(i)}>×</button>
-            {/each}
+      {#if last}
+        {@const at = ruleOf(last)}
+        {@const name = at < 0 ? (installed(last)?.name ?? last) : nameOf(profiles.rules[at])}
+        <section>
+          <h2>{t("settings.appProfiles.last")}</h2>
+          <div class="card item last">
+            {@render picture(last)}
+            <span class="name"><strong>{name}</strong></span>
+            {@render mousePicker(at < 0 ? null : profiles.rules[at].mouse_profile, name, t("settings.appProfiles.choose"), (n) => assign(last, n))}
           </div>
+        </section>
+      {/if}
+
+      <div class="row wrap tools">
+        <input class="grow" type="search" placeholder={t("settings.appProfiles.search")} aria-label={t("settings.appProfiles.search")} bind:value={search} />
+        <button onclick={addApp}>{t("settings.appProfiles.addApp")}</button>
+      </div>
+      {#if kinds.length > 1}
+        <div class="row wrap" role="group" aria-label={t("settings.appProfiles.category")}>
+          <button class="kind" aria-pressed={kind === "all"} onclick={() => (kind = "all")}>{t("settings.appProfiles.kind.all")}</button>
+          {#each kinds as k (k)}
+            <button class="kind" aria-pressed={kind === k} onclick={() => (kind = k)}>{KINDS[k]}</button>
+          {/each}
+        </div>
+      {/if}
+
+      <section>
+        <h2>{t("settings.appProfiles.withProfile")} <span class="muted small">{shownRules.length}</span></h2>
+        {#if !profiles.rules.length}
+          <p class="empty">{t("settings.appProfiles.noProfiles")}</p>
+        {:else if !shownRules.length}
+          <p class="muted small">{t("settings.appProfiles.noMatch")}</p>
+        {:else}
+          <ul class="card list">
+            {#each shownRules as { rule, i } (i)}
+              {@const name = nameOf(rule)}
+              <li>
+                <div class="item">
+                  {@render picture(rule.app)}
+                  <span class="name"><strong title={rule.app}>{name}</strong><span class="muted small">{KINDS[kindOf(rule)]}</span></span>
+                  <div class="controls">
+                  {#if info.presets.length || rule.lighting}
+                    <select aria-label={`${t("settings.appProfiles.colLighting")}: ${name}`} value={rule.lighting ?? ""} onchange={(e) => { rule.lighting = value(e) || null; changed(); }}>
+                      <option value="">{t("settings.appProfiles.colLighting")}</option>
+                      {#each info.presets as preset (preset)}
+                        <option value={preset}>{preset}</option>
+                      {/each}
+                    </select>
+                  {/if}
+                  {@render mousePicker(rule.mouse_profile, name, t("settings.appProfiles.dontChange"), (n) => { rule.mouse_profile = n; changed(); })}
+                  <button class="ghost" aria-label={t("settings.appProfiles.edit", { name })} title={t("settings.appProfiles.edit", { name })} aria-expanded={editing === i}
+                    onclick={() => (editing = editing === i ? null : i)}><Icon name="edit" /></button>
+                  <button class="ghost" aria-label={`${t("settings.appProfiles.removeRule")}: ${name}`} title={t("settings.appProfiles.removeRule")} onclick={() => removeRule(i)}><Icon name="close" /></button>
+                  </div>
+                </div>
+                {#if editing === i}
+                  <div class="edit">
+                    <label>{t("settings.appProfiles.name")}
+                      <input value={rule.name ?? installed(rule.app)?.name ?? ""} oninput={(e) => { rule.name = value(e); changed(); }} />
+                    </label>
+                    <label>{t("settings.appProfiles.category")}
+                      <select value={kindOf(rule)} onchange={(e) => { rule.kind = value(e) as AppKind; changed(); }}>
+                        {#each ORDER as k (k)}<option value={k}>{KINDS[k]}</option>{/each}
+                      </select>
+                    </label>
+                    <label>{t("settings.appProfiles.program")}
+                      <input list="recent-apps" placeholder={info.support.desktop === "Windows" ? "game.exe" : t("settings.appProfiles.windowClass2")} value={rule.app}
+                        oninput={(e) => { rule.app = value(e); rule.path = rule.folder = undefined; changed(); }} onblur={() => loadIcons([rule.app])} />
+                    </label>
+                    {#if info.support.desktop === "Windows"}<button onclick={() => choose(rule)}>{t("settings.appProfiles.browse")}</button>{/if}
+                    <button class="primary" onclick={() => (editing = null)}>{t("settings.appProfiles.done")}</button>
+                    <p class="muted small">
+                      {t("settings.appProfiles.focus.a")}<code>{focused ?? t("settings.appProfiles.none")}</code>
+                      {info.support.desktop === "Windows" ? t("settings.appProfiles.exeName") : t("settings.appProfiles.windowClass")}
+                      {installed(rule.app)?.note ?? ""}
+                    </p>
+                  </div>
+                {/if}
+              </li>
+            {/each}
+          </ul>
           <datalist id="recent-apps">
             {#each recentApps as app (app)}<option value={app}></option>{/each}
           </datalist>
-        {:else}
-          <p class="empty">{t("settings.appProfiles.noRules")}</p>
         {/if}
-        <div class="row">
-          <button onclick={addRule}>{t("settings.appProfiles.addRule")}</button>
-          <button onclick={openGames}>{t("settings.appProfiles.addGames")}</button>
-          <span class="small muted">{t("settings.appProfiles.newRule")}</span>
+        <div class="card item outside">
+          <span class="name"><strong>{t("settings.appProfiles.outside")}</strong><span class="muted small">{t("settings.appProfiles.outsideNote")}</span></span>
+          {@render mousePicker(profiles.other_mouse_profile, t("settings.appProfiles.outside"), t("settings.appProfiles.goBack"), (n) => { profiles.other_mouse_profile = n; changed(); })}
         </div>
-        {#if pickingGame}
-          <div class="col games">
-            <input type="search" placeholder={t("settings.appProfiles.searchGames")} aria-label={t("settings.appProfiles.searchGames")} bind:value={gameSearch} />
-            {#if gameMessage}<div class="notice info">{gameMessage}</div>{/if}
-            {#if !games}
-              <p class="loading">{t("settings.appProfiles.lookingGames")}</p>
-            {:else if !games.length}
-              <p class="muted small">{t("settings.appProfiles.noGames")}</p>
-            {:else if !shownGames.length}
-              <p class="muted small">{t("settings.appProfiles.noMatch")}</p>
-            {:else}
-              <ul class="game-list">
-                {#each shownGames as game (game.launcher + game.app + game.name)}
-                  <li>
-                    <button class="ghost game" onclick={() => addGame(game)}>
-                      <span class="game-name">
-                        {#if icons[game.app]}<img src={icons[game.app]} alt="" />{:else}<span class="no-icon"></span>{/if}
-                        {game.name}
-                      </span>
-                      <span class="small muted">{game.launcher} · <code>{game.app}</code>{game.certain ? "" : t("settings.appProfiles.notSure")}</span>
-                    </button>
-                    {#if game.note}<span class="small muted">{game.note}</span>{/if}
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-          </div>
-        {/if}
         {#if !info.presets.length}
           <p class="muted small">{t("settings.appProfiles.needPreset")}</p>
         {/if}
@@ -308,7 +358,34 @@
             {/if}
           </p>
         {/if}
-      </div>
+      </section>
+
+      {#if !apps}
+        <p class="loading">{t("settings.appProfiles.looking")}</p>
+      {:else if free.length}
+        <section>
+          <h2>{t("settings.appProfiles.withoutProfile")} <span class="muted small">{shownFree.length}</span></h2>
+          {#if shownFree.length}
+            <ul class="card list">
+              {#each shownFree as app (app.launcher + app.app + app.name)}
+                {@const n = suggested(app)}
+                <li class="item">
+                  {@render picture(app.app)}
+                  <span class="name"><strong title={app.app}>{app.name}</strong><span class="muted small">{[KINDS[app.kind], app.launcher].filter(Boolean).join(" · ")}</span></span>
+                  {#if n}<button class="suggest" onclick={() => assign(app.app, n)}>{t("settings.appProfiles.use", { profile: profileLabel(n) })}</button>{/if}
+                  {#if mouseProfiles}
+                    {@render mousePicker(null, app.name, t("settings.appProfiles.choose"), (n) => assign(app.app, n))}
+                  {:else}
+                    <button onclick={() => assign(app.app, null)}>{t("settings.appProfiles.addApp")}</button>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="muted small">{t("settings.appProfiles.noMatch")}</p>
+          {/if}
+        </section>
+      {/if}
     {/if}
   {:else if !error}
     <p class="loading">{t("settings.appProfiles.reading")}</p>
@@ -320,64 +397,117 @@
     gap: 16px;
   }
 
-  .rules {
-    display: grid;
-    grid-template-columns: minmax(160px, 1.4fr) 1fr 1fr auto;
-    gap: 8px;
-    align-items: center;
+  h2 {
+    margin: 0 0 8px;
   }
 
   code {
     color: var(--text);
   }
 
-  .game-list {
+  .list {
     list-style: none;
     margin: 0;
     padding: 0;
-    max-height: 280px;
-    overflow-y: auto;
   }
 
-  .app {
+  .list li + li {
+    border-top: 1px solid var(--line);
+  }
+
+  .item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    padding: 10px 16px;
+  }
+
+  .item select {
+    width: 245px;
+    min-width: 0;
+  }
+
+  .controls {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 4px;
-    text-align: left;
+    gap: 10px;
+    min-width: 0;
+    margin-left: auto;
   }
 
-  .app span {
+  .name {
+    display: flex;
+    flex: 1 1 180px;
+    flex-direction: column;
     min-width: 0;
     overflow-wrap: anywhere;
   }
 
-  .app img {
+  .icon {
     width: 40px;
     height: 40px;
     flex: none;
   }
 
-  .game-name {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  .icon.none {
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-sm);
   }
 
-  .game-name img,
-  .no-icon {
-    width: 24px;
-    height: 24px;
-    flex: none;
+  .last {
+    border-color: var(--accent);
+    background: var(--selection);
   }
 
-  .game {
+  .last .icon {
+    width: 56px;
+    height: 56px;
+  }
+
+  .last strong {
+    font-size: 18px;
+  }
+
+  .outside {
+    margin-top: 12px;
+  }
+
+  .kind {
+    padding: 5px 14px;
+    border-radius: 999px;
+  }
+
+  .kind[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+
+  .suggest {
+    border-color: var(--accent);
+  }
+
+  .edit {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    align-items: flex-end;
     gap: 12px;
-    width: 100%;
-    text-align: left;
+    padding: 4px 16px 16px 70px;
+  }
+
+  .edit label {
+    display: flex;
+    flex: 1 1 170px;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .edit p {
+    flex-basis: 100%;
+    margin: 0;
   }
 
   .command {

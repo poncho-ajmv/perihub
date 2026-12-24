@@ -5,7 +5,8 @@ const api = vi.hoisted(() => ({
   profiles: vi.fn(),
   setProfiles: vi.fn(),
   setupFocus: vi.fn(),
-  installedGames: vi.fn(),
+  installedApps: vi.fn(),
+  chooseApp: vi.fn(),
   appIcons: vi.fn(),
   onFocus: vi.fn(),
 }));
@@ -16,6 +17,7 @@ vi.mock("../lib/api", async (original) => ({
 }));
 
 import type { DeviceStatus, FocusSupport, ProfilesInfo } from "../lib/api";
+import { logitechMouseKey, setProfileName } from "../lib/profileNames.svelte";
 import AppProfiles from "./AppProfiles.svelte";
 
 const status = { keyboard: null, mouse: null } as unknown as DeviceStatus;
@@ -38,7 +40,7 @@ beforeEach(() => {
   api.onFocus.mockResolvedValue(() => {});
   api.setProfiles.mockResolvedValue(undefined);
   api.appIcons.mockResolvedValue({});
-  api.installedGames.mockResolvedValue([]);
+  api.installedApps.mockResolvedValue([]);
 });
 
 afterEach(cleanup);
@@ -50,12 +52,12 @@ describe("App profiles", () => {
     render(AppProfiles, { status });
     await flush();
     expect(screen.getByText(setup.reason)).toBeTruthy();
-    expect(screen.queryByText("Rules")).toBeNull();
+    expect(screen.queryByText("With a profile")).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Enable GNOME integration" }));
     await flush();
     expect(api.setupFocus).toHaveBeenCalledTimes(1);
     expect(screen.getByText("GNOME integration is on.")).toBeTruthy();
-    expect(screen.getByText("Rules")).toBeTruthy();
+    expect(screen.getByText("With a profile")).toBeTruthy();
   });
 
   it("says plainly when a sign-in is still needed", async () => {
@@ -95,7 +97,7 @@ describe("App profiles", () => {
     expect(screen.getByText(reason)).toBeTruthy();
     expect(screen.getByText(command)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Enable GNOME integration" })).toBeNull();
-    expect(screen.queryByText("Rules")).toBeNull();
+    expect(screen.queryByText("With a profile")).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Copy command" }));
     await flush();
     expect(writeText).toHaveBeenCalledWith(command);
@@ -113,72 +115,29 @@ describe("App profiles", () => {
     expect(screen.getByText("The command could not be copied: select it and copy it by hand.")).toBeTruthy();
   });
 
-  it("adds a rule from an installed game and warns about a guessed app name", async () => {
-    api.profiles.mockResolvedValue(info({ kind: "supported", desktop: "KDE" }));
-    api.installedGames.mockResolvedValue([
-      { name: "Elden Ring", launcher: "Steam", app: "steam_app_1245620", certain: true, note: null },
-      { name: "Super Game", launcher: "Lutris", app: "start.sh", certain: false, note: "Native games choose their own window class." },
-    ]);
-    render(AppProfiles, { status });
-    await flush();
-    await fireEvent.click(screen.getByRole("button", { name: "Add from installed games" }));
-    await flush();
-    expect(screen.getByText("Native games choose their own window class.")).toBeTruthy();
-    await fireEvent.input(screen.getByLabelText("Search games"), { target: { value: "elden" } });
-    expect(screen.queryByText("Super Game")).toBeNull();
-    await fireEvent.click(screen.getByText("Elden Ring"));
-    expect((screen.getByPlaceholderText("window class") as HTMLInputElement).value).toBe("steam_app_1245620");
-    expect(screen.getByText("Rule added for Elden Ring.")).toBeTruthy();
-    await fireEvent.click(screen.getByText("Elden Ring"));
-    expect(screen.getByText("There is already a rule for steam_app_1245620.")).toBeTruthy();
-    expect(screen.getAllByPlaceholderText("window class")).toHaveLength(1);
-  });
+  const windows = (over: Partial<ProfilesInfo> = {}) => ({ ...info({ kind: "supported", desktop: "Windows" }), ...over });
+  const game = { launcher: "", certain: true, note: null, kind: "game", exe: null, folder: null };
+  const rivals = { ...game, name: "Marvel Rivals", launcher: "Steam", app: "Marvel.exe", exe: "C:\\R\\Marvel.exe", folder: "C:\\R" };
+  const word = { ...game, name: "Word", app: "WINWORD.EXE", kind: "office" };
+  const mouse = { model: "G502", verified: true, bluetooth: null, product_id: 0xc098, onboard: { profile_count: 3 } } as unknown as DeviceStatus["mouse"];
+  const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-  it("shows the icon and name of a rule's game, and its app to change it", async () => {
-    const rules = ["cs2.exe", "other.exe"].map((app) => ({ app, lighting: null, mouse_profile: null }));
-    api.profiles.mockResolvedValue({ ...info({ kind: "supported", desktop: "Windows" }), profiles: { enabled: true, rules } });
-    api.appIcons.mockResolvedValue({ "cs2.exe": "data:image/x-icon;base64,AAAB" });
-    api.installedGames.mockResolvedValue([{ name: "Counter-Strike 2", launcher: "Steam", app: "CS2.exe", certain: true, note: null }]);
-    render(AppProfiles, { status });
+  it("lists what is installed by kind and gives a profile in one step, saved once even on leaving", async () => {
+    api.profiles.mockResolvedValue(windows());
+    api.installedApps.mockResolvedValue([word, rivals, { ...word, name: "PeriHub", app: "perihub.exe" }]);
+    const page = render(AppProfiles, { status: { ...status, mouse } });
     await flush();
-    expect(api.appIcons).toHaveBeenCalledWith(["cs2.exe", "other.exe"]);
-    expect(screen.getByText("Counter-Strike 2")).toBeTruthy();
-    // Without an icon the field stays.
-    const names = () => screen.getAllByPlaceholderText("game.exe").map((i) => (i as HTMLInputElement).value);
-    expect(names()).toEqual(["other.exe"]);
-    await fireEvent.click(screen.getByRole("button", { name: "App or game: Counter-Strike 2" }));
-    expect(names()).toEqual(["cs2.exe", "other.exe"]);
-    await fireEvent.blur(screen.getAllByPlaceholderText("game.exe")[0]);
-    expect(names()).toEqual(["other.exe"]);
-    expect(api.setProfiles).not.toHaveBeenCalled();
-  });
-
-  it("names the program when two games share it or the games cannot be read", async () => {
-    const rules = [{ app: "launcher.exe", lighting: null, mouse_profile: null }];
-    api.profiles.mockResolvedValue({ ...info({ kind: "supported", desktop: "Windows" }), profiles: { enabled: true, rules } });
-    api.appIcons.mockResolvedValue({ "launcher.exe": "data:image/x-icon;base64,AAAB" });
-    const game = { launcher: "Steam", app: "launcher.exe", certain: false, note: null };
-    api.installedGames.mockResolvedValueOnce([{ ...game, name: "One" }, { ...game, name: "Two" }]).mockRejectedValueOnce("no");
-    for (let i = 0; i < 2; i++) {
-      const page = render(AppProfiles, { status });
-      await flush();
-      expect(screen.getByText("launcher.exe")).toBeTruthy();
-      expect(screen.queryByRole("alert")).toBeNull();
-      page.unmount();
-    }
-  });
-
-  it("saves an edit made just before the page is left, once", async () => {
-    api.profiles.mockResolvedValue(info({ kind: "supported", desktop: "KDE" }));
-    api.installedGames.mockResolvedValue([{ name: "Elden Ring", launcher: "Steam", app: "steam_app_1245620", certain: true, note: null }]);
-    const page = render(AppProfiles, { status });
-    await flush();
-    await fireEvent.click(screen.getByRole("button", { name: "Add from installed games" }));
-    await flush();
-    await fireEvent.click(screen.getByText("Elden Ring"));
+    expect(screen.queryByText("PeriHub")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Office" }));
+    expect(screen.queryByText("Marvel Rivals")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "All" }));
+    await fireEvent.input(screen.getByLabelText("Search apps and games"), { target: { value: "marvel" } });
+    expect(screen.queryByText("Word")).toBeNull();
+    await pick("Mouse profile: Marvel Rivals", "2");
+    expect(screen.getByRole("button", { name: "Remove rule: Marvel Rivals" })).toBeTruthy();
     expect(api.setProfiles).not.toHaveBeenCalled();
     page.unmount();
-    const rule = { app: "steam_app_1245620", lighting: null, mouse_profile: null };
+    const rule = { app: "Marvel.exe", name: "Marvel Rivals", kind: "game", path: rivals.exe, folder: rivals.folder, lighting: null, mouse_profile: 2 };
     expect(api.setProfiles).toHaveBeenCalledExactlyOnceWith({ enabled: false, rules: [rule] });
     await new Promise((r) => setTimeout(r, 450));
     expect(api.setProfiles).toHaveBeenCalledOnce();
@@ -186,6 +145,66 @@ describe("App profiles", () => {
     // Nothing changed: nothing to save.
     render(AppProfiles, { status }).unmount();
     expect(api.setProfiles).toHaveBeenCalledOnce();
+  });
+
+  it("suggests the mouse profile named after the game, and changes nothing by itself", async () => {
+    setProfileName(logitechMouseKey(0xc098), 3, "Rivals");
+    api.profiles.mockResolvedValue(windows());
+    api.installedApps.mockResolvedValue([rivals, word]);
+    const page = render(AppProfiles, { status: { ...status, mouse } });
+    await flush();
+    expect(screen.getAllByRole("button", { name: /^Use / })).toHaveLength(1);
+    page.unmount();
+    expect(api.setProfiles).not.toHaveBeenCalled();
+    const again = render(AppProfiles, { status: { ...status, mouse } });
+    await flush();
+    await fireEvent.click(screen.getByRole("button", { name: "Use Profile 3 — Rivals" }));
+    again.unmount();
+    expect(api.setProfiles.mock.calls[0][0].rules[0]).toMatchObject({ app: "Marvel.exe", mouse_profile: 3 });
+  });
+
+  it("adds any app by hand and lets its name, category and program be changed", async () => {
+    api.profiles.mockResolvedValue(windows({ recent: ["perihub.exe", "tool.exe"] }));
+    const page = render(AppProfiles, { status: { ...status, mouse } });
+    await flush();
+    await fireEvent.click(screen.getByRole("button", { name: "Add an app" }));
+    expect((screen.getByLabelText("Program") as HTMLInputElement).value).toBe("tool.exe");
+    api.chooseApp.mockResolvedValueOnce(null).mockResolvedValueOnce(rivals);
+    const choose = screen.getByRole("button", { name: "Choose the program…" });
+    await fireEvent.click(choose);
+    await flush();
+    expect((screen.getByLabelText("Program") as HTMLInputElement).value).toBe("tool.exe");
+    await fireEvent.click(choose);
+    await flush();
+    expect((screen.getByLabelText("Program") as HTMLInputElement).value).toBe("Marvel.exe");
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "My tool" } });
+    await fireEvent.change(screen.getByLabelText("Category"), { target: { value: "design" } });
+    // Another program is not the file and folder chosen before.
+    await fireEvent.input(screen.getByLabelText("Program"), { target: { value: "mine.exe" } });
+    await pick("Mouse profile: Everywhere else", "1");
+    page.unmount();
+    expect(JSON.parse(JSON.stringify(api.setProfiles.mock.calls.at(-1)![0]))).toEqual({
+      enabled: false,
+      rules: [{ app: "mine.exe", name: "My tool", kind: "design", lighting: null, mouse_profile: null }],
+      other_mouse_profile: 1,
+    });
+  });
+
+  it("shows the icon and name of a rule's app, or its program when two share it or nothing can be read", async () => {
+    const rules = [{ app: "launcher.exe", lighting: null, mouse_profile: null }];
+    api.profiles.mockResolvedValue(windows({ profiles: { enabled: true, rules } }));
+    api.appIcons.mockResolvedValue({ "launcher.exe": "data:image/x-icon;base64,AAAB" });
+    const one = { ...game, name: "One", app: "Launcher.exe" };
+    api.installedApps.mockResolvedValueOnce([one]).mockResolvedValueOnce([one, { ...one, name: "Two" }]).mockRejectedValueOnce("no");
+    for (const name of ["One", "launcher.exe", "launcher.exe"]) {
+      const page = render(AppProfiles, { status });
+      await flush();
+      expect(screen.getByText(name)).toBeTruthy();
+      expect(page.container.querySelector("img.icon")).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
+      page.unmount();
+    }
+    expect(api.setProfiles).not.toHaveBeenCalled();
   });
 
   it("marks disabled mouse profiles unavailable and warns if a rule points to one", async () => {
