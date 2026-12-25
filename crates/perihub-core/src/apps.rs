@@ -193,6 +193,10 @@ pub(crate) fn inside(path: &str, folder: &str) -> bool {
     !folder.is_empty() && plain(path).strip_prefix(&folder).is_some_and(|rest| rest.starts_with('\\'))
 }
 
+/// How the name of a folder of games ends, in the languages of the interface.
+#[cfg(any(windows, test))]
+const GAMES: [&str; 9] = ["games", "juegos", "jogos", "jeux", "spiele", "giochi", "gry", "oyunlar", "游戏"];
+
 /// A game's own folder and its name, when it is in one of the folders where games are kept: "Games" (also
 /// "Epic Games", "GOG Games", ...) and Steam's "common".
 #[cfg(any(windows, test))]
@@ -203,7 +207,7 @@ fn game_folder(path: &str) -> Option<(&str, &str)> {
         let end = start + part.len();
         let lower = parent.to_lowercase();
         // The last part is the program itself: one straight in "Games" has no folder of its own.
-        if (lower.ends_with("games") || lower == "common")
+        if (GAMES.iter().any(|g| lower.ends_with(g)) || lower == "common")
             && end < path.len()
             && !part.to_lowercase().starts_with("launcher")
         {
@@ -277,14 +281,39 @@ fn merge(found: &mut Vec<InstalledGame>, mut games: Vec<String>, mut programs: V
     }
 }
 
-/// Everything found: the games and, on Windows, the other programs. Never fails: what cannot be read gives nothing.
-pub fn installed() -> Vec<InstalledGame> {
+/// The programs of a folder the user chose, by name: those straight in it, and the main one of each folder inside.
+#[cfg(any(windows, test))]
+fn in_folder(folder: &std::path::Path) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    // shortcut: at most 1000 entries, so that a whole drive does not take minutes; raise it if a library is bigger.
+    for e in std::fs::read_dir(folder).into_iter().flatten().flatten().take(1000) {
+        let path = e.path();
+        let name = e.file_name().to_string_lossy().into_owned();
+        let lower = name.to_lowercase();
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            if let Some((exe, _)) = crate::games::game_exe(&path) {
+                found.push((name, exe.to_string_lossy().into_owned()));
+            }
+        } else if lower.ends_with(".exe") && !crate::games::not_the_program(&lower) {
+            found.push((stem(&name).to_string(), path.to_string_lossy().into_owned()));
+        }
+    }
+    found
+}
+
+/// Everything found: the games and, on Windows, the other programs and those of the folders the user chose. Never
+/// fails: what cannot be read gives nothing.
+#[cfg_attr(not(windows), allow(unused_variables))]
+pub fn installed(folders: &[String]) -> Vec<InstalledGame> {
     #[cfg(not(windows))]
     let found = crate::games::installed_games();
     #[cfg(windows)]
     let mut found = crate::games::installed_games();
     #[cfg(windows)]
-    merge(&mut found, windows::known_games(), windows::start_menu());
+    {
+        merge(&mut found, windows::known_games(), windows::start_menu());
+        merge(&mut found, Vec::new(), folders.iter().flat_map(|f| in_folder(std::path::Path::new(f))).collect());
+    }
     for g in &found {
         if let Some(exe) = &g.exe {
             crate::app_icons::installed_at(&g.app, exe);
@@ -506,6 +535,30 @@ mod tests {
         let word = chosen(r"C:\Office\WINWORD.EXE");
         assert_eq!((word.name.as_str(), word.kind, word.folder), ("WINWORD", AppKind::Office, None));
         assert_eq!(chosen(r"C:\Games\loose.exe").folder, None);
+    }
+
+    #[test]
+    fn a_folder_the_user_chose() {
+        let root = std::env::temp_dir().join(format!("perihub-scan-{}", std::process::id()));
+        for (file, size) in [
+            ("Loose.exe", 1),
+            ("unins000.exe", 1),
+            ("Fort/bin/Fort.exe", 9),
+            ("Fort/helper.exe", 1),
+            ("Notes/a.txt", 1),
+        ] {
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, vec![0; size]).unwrap();
+        }
+        let mut found = in_folder(&root);
+        std::fs::remove_dir_all(&root).unwrap();
+        found.sort();
+        let names: Vec<_> =
+            found.iter().map(|(name, path)| (name.as_str(), path.ends_with(&format!("{name}.exe")))).collect();
+        assert_eq!(names, [("Fort", true), ("Loose", true)]);
+        assert!(in_folder(&root).is_empty());
+        assert_eq!(chosen(r"D:\Juegos\Peak\PEAK.exe").kind, AppKind::Game);
     }
 
     /// A shortcut with a target, and a name before its arguments.

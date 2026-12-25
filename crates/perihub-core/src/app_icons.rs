@@ -37,7 +37,7 @@ pub fn path_of(app: &str) -> Option<PathBuf> {
 /// The icons found for these apps (as the rules name them); an app without one is left out.
 pub fn app_icons(apps: &[String]) -> HashMap<String, String> {
     if cfg!(windows) && apps.iter().any(|a| path_of(a).is_none()) {
-        crate::apps::installed();
+        crate::apps::installed(&[]);
     }
     apps.iter()
         .filter_map(|app| {

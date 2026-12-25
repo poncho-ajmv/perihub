@@ -418,6 +418,7 @@ fn main() {
             commands::profiles_setup_focus,
             commands::apps_installed,
             commands::app_choose,
+            commands::app_choose_folder,
             commands::app_icons,
             game_lighting::game_lighting_get,
             game_lighting::game_lighting_status,

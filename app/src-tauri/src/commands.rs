@@ -903,10 +903,20 @@ pub async fn profiles_get(app: AppHandle) -> CmdResult<ProfilesInfo> {
     .map_err(|e| e.to_string())
 }
 
-/// The games and programs installed on this computer, for suggesting rules (see [`perihub_core::apps`]).
+/// The games and programs installed on this computer and those in the folders the user chose, for suggesting rules
+/// (see [`perihub_core::apps`]).
 #[tauri::command]
-pub async fn apps_installed() -> CmdResult<Vec<perihub_core::games::InstalledGame>> {
-    blocking(|| Ok(perihub_core::apps::installed())).await
+pub async fn apps_installed(folders: Vec<String>) -> CmdResult<Vec<perihub_core::games::InstalledGame>> {
+    blocking(move || Ok(perihub_core::apps::installed(&folders))).await
+}
+
+/// Asks for a folder to look for programs in, or returns nothing if the dialog was cancelled.
+#[tauri::command]
+pub async fn app_choose_folder(app: AppHandle) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::{DialogExt, FilePath};
+    let picked = blocking(move || Ok(app.dialog().file().blocking_pick_folder())).await?;
+    let folder = picked.map(FilePath::into_path).transpose().map_err(|e| e.to_string())?;
+    Ok(folder.map(|f| f.to_string_lossy().into_owned()))
 }
 
 /// Asks for a program's file and returns it as an installed app, or nothing if the dialog was cancelled. The file is
@@ -1295,6 +1305,7 @@ mod tests {
         "app_quit",
         "apps_installed",
         "app_choose",
+        "app_choose_folder",
         "app_icons",
     ];
 

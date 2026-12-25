@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import Icon from "../components/Icon.svelte";
+  import Menu from "../components/Menu.svelte";
   import { appList, saveAppList } from "../lib/appList.svelte";
   import { copyText } from "../lib/clipboard";
   import { api, debounce, errorText, type AppKind, type AppProfiles, type AppRule, type DeviceStatus, type InstalledGame, type ProfilesInfo } from "../lib/api";
@@ -24,10 +25,13 @@
   /** The same, each in the category the user moved it to. */
   const apps = $derived(found?.map((a) => ({ ...a, kind: appList.kinds[a.app.toLowerCase()] ?? a.kind })));
   let icons = $state<Record<string, string>>({});
-  let kind = $state<AppKind | "all">("all");
+  /** The category on screen, once one is chosen. "hidden" is what was taken off the list. */
+  let tab = $state<AppKind | "hidden" | null>(null);
   let search = $state("");
-  /** The rule whose name, category and program are being changed. */
-  let editing = $state<number | null>(null);
+  /** What the panel at the side is about: a rule, an app without one, or the desktop. */
+  let picked = $state<{ rule: number } | { id: string } | null>(null);
+  /** The rule's name and program are in view. */
+  let editing = $state(false);
 
   const KINDS: Record<AppKind, string> = $derived({
     game: t("settings.appProfiles.kind.game"),
@@ -62,12 +66,35 @@
       profiles = i.profiles;
       focused = i.focused;
       if (i.support.kind !== "supported") return;
-      loadIcons([...i.profiles.rules.map((r) => r.app), ...i.recent.slice(0, 2)]);
-      api.installedApps().then((all) => {
-        found = all.filter((a) => !SELF.includes(a.app.toLowerCase()));
-        loadIcons(found.map((a) => a.app));
-      }, () => (found = []));
+      loadIcons(i.profiles.rules.map((r) => r.app));
+      look();
     }, (e) => (error = errorText(e)));
+  }
+
+  function look() {
+    found = null;
+    return api.installedApps($state.snapshot(appList.folders)).then((all) => {
+      found = all.filter((a) => !SELF.includes(a.app.toLowerCase()));
+      loadIcons(found.map((a) => a.app));
+    }, () => (found = []));
+  }
+
+  async function scan() {
+    try {
+      const folder = await api.chooseFolder();
+      if (!folder) return;
+      if (!appList.folders.includes(folder)) appList.folders.push(folder);
+      saveAppList();
+      await look();
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  function forget(folder: string) {
+    appList.folders = appList.folders.filter((f) => f !== folder);
+    saveAppList();
+    look();
   }
 
   /** E.g. on GNOME: installs and enables PeriHub's Shell extension. */
@@ -131,62 +158,87 @@
   const nameOf = (rule: AppRule) => rule.name || installed(rule.app)?.name || rule.app || t("settings.appProfiles.appOrGame");
   const kindOf = (rule: AppRule): AppKind => rule.kind ?? installed(rule.app)?.kind ?? "other";
 
-  const shown = (name: string, app: string, k: AppKind) => {
-    const q = search.trim().toLowerCase();
-    return (kind === "all" || kind === k) && (!q || name.toLowerCase().includes(q) || app.toLowerCase().includes(q));
-  };
-  /** A rule being changed stays on the page whatever the filter says. */
-  const shownRules = $derived(
-    profiles.rules.map((rule, i) => ({ rule, i })).filter(({ rule, i }) => i === editing || shown(nameOf(rule), rule.app, kindOf(rule))),
-  );
-  const withoutRule = $derived((apps ?? []).filter((a) => ruleOf(a.app) < 0).sort((a, b) => a.name.localeCompare(b.name)));
+  const byName = (a: InstalledGame, b: InstalledGame) => a.name.localeCompare(b.name);
+  const withoutRule = $derived((apps ?? []).filter((a) => ruleOf(a.app) < 0).sort(byName));
   const isHidden = (a: InstalledGame) => !!appList.hidden[a.app.toLowerCase()];
   const free = $derived(withoutRule.filter((a) => !isHidden(a)));
-  const shownFree = $derived(free.filter((a) => shown(a.name, a.app, a.kind)));
-  const shownHidden = $derived(withoutRule.filter((a) => isHidden(a) && shown(a.name, a.app, a.kind)));
+  const hiddenApps = $derived(withoutRule.filter(isHidden));
+  const kinds = $derived(ORDER.filter((k) => free.some((a) => a.kind === k)));
+  const at = $derived(tab === "hidden" ? (hiddenApps.length ? tab : kinds[0]) : tab && kinds.includes(tab) ? tab : kinds[0]);
+  const query = $derived(search.trim().toLowerCase());
+  const matches = (name: string, app: string) => name.toLowerCase().includes(query) || app.toLowerCase().includes(query);
+  /** A search looks in every category. */
+  const shown = $derived(query ? free.filter((a) => matches(a.name, a.app)) : at === "hidden" ? hiddenApps : free.filter((a) => a.kind === at));
+  /** Used lately, and in no list: the way to add an app that nothing here finds. */
+  const unlisted = $derived(recentApps.filter((a) => ruleOf(a) < 0 && !withoutRule.some((w) => same(w.app, a))).slice(0, 3));
 
-  /** Only the games start open. What is searched or filtered is always in view. */
-  const forced = $derived(kind !== "all" || !!search.trim());
-  const isOpen = (group: string) => (forced && group !== "hidden") || (appList.open[group] ?? group === "game");
-  function toggle(group: string) {
-    appList.open[group] = !isOpen(group);
+  const idOf = (a: InstalledGame) => a.launcher + a.app + a.name;
+  const rule = $derived(picked && "rule" in picked ? profiles.rules[picked.rule] : undefined);
+  const app = $derived.by(() => {
+    const id = picked && "id" in picked ? picked.id : null;
+    return id === null ? undefined : withoutRule.find((a) => idOf(a) === id);
+  });
+  const title = $derived(rule ? nameOf(rule) : (app?.name ?? t("settings.appProfiles.outside")));
+  const slot = $derived(rule ? rule.mouse_profile : app ? null : profiles.other_mouse_profile);
+
+  function hide(a: InstalledGame, hidden: boolean) {
+    if (hidden) appList.hidden[a.app.toLowerCase()] = true;
+    else delete appList.hidden[a.app.toLowerCase()];
     saveAppList();
+    if (picked && "id" in picked && picked.id === idOf(a)) picked = null;
   }
-  function hide(app: string, hidden: boolean) {
-    if (hidden) appList.hidden[app.toLowerCase()] = true;
-    else delete appList.hidden[app.toLowerCase()];
-    saveAppList();
-  }
-  function move(app: string, to: AppKind) {
-    appList.kinds[app.toLowerCase()] = to;
-    saveAppList();
-  }
-  const kinds = $derived(ORDER.filter((k) => free.some((a) => a.kind === k) || profiles.rules.some((r) => kindOf(r) === k)));
-  const last = $derived(recentApps[0]);
 
   /** What a rule keeps of an installed app. */
   const keep = (a: InstalledGame) => ({ app: a.app, name: a.name, kind: a.kind, path: a.exe ?? undefined, folder: a.folder ?? undefined });
 
-  function assign(app: string, mouse_profile: number | null) {
-    const i = ruleOf(app);
-    const found = installed(app);
-    if (i >= 0) profiles.rules[i].mouse_profile = mouse_profile;
-    else profiles.rules.push({ ...(found ? keep(found) : { app }), lighting: null, mouse_profile });
+  /** The rule of an app, made if it has none, and shown in the panel. */
+  function ruleFor(program: string, from?: InstalledGame): AppRule {
+    let i = ruleOf(program);
+    if (i < 0) i = profiles.rules.push({ ...(from ? keep(from) : { app: program }), lighting: null, mouse_profile: null }) - 1;
+    loadIcons([program]);
+    picked = { rule: i };
+    editing = !program;
+    return profiles.rules[i];
+  }
+
+  function setMouse(n: number | null) {
+    if (app) ruleFor(app.app, installed(app.app)).mouse_profile = n;
+    else if (!rule) profiles.other_mouse_profile = n;
+    // An app of the list with nothing left to do goes back to the list.
+    else if (n === null && !rule.lighting && installed(rule.app)) return removeRule(profiles.rules.indexOf(rule));
+    else rule.mouse_profile = n;
     changed();
   }
 
-  function addApp() {
-    const app = recentApps.find((a) => ruleOf(a) < 0) ?? "";
-    assign(app, null);
-    loadIcons([app]);
-    editing = profiles.rules.length - 1;
+  function setLighting(preset: string | null) {
+    const target = rule ?? (app && ruleFor(app.app, installed(app.app)));
+    if (!target) return;
+    target.lighting = preset;
+    changed();
   }
 
-  async function choose(rule: AppRule) {
+  function setKind(to: AppKind) {
+    if (rule) {
+      rule.kind = to;
+      changed();
+    } else if (app) {
+      appList.kinds[app.app.toLowerCase()] = to;
+      saveAppList();
+    }
+  }
+
+  function add(program: string, from?: InstalledGame) {
+    ruleFor(program, from);
+    changed();
+  }
+
+  /** Asks for a program's file: for a new rule, or for the one given. */
+  async function choose(target?: AppRule) {
     try {
       const chosen = await api.chooseApp();
       if (!chosen) return;
-      Object.assign(rule, keep(chosen));
+      if (!target) return add(chosen.app, chosen);
+      Object.assign(target, keep(chosen));
       loadIcons([chosen.app]);
       changed();
     } catch (e) {
@@ -206,44 +258,32 @@
   }
 
   function profileLabel(n: number): string {
-    const customName = mouseKey ? profileName(mouseKey, n) : "";
-    const base = customName ? t("settings.appProfiles.profileNamed", { n, name: customName }) : t("settings.appProfiles.profile", { n });
+    const base = (mouseKey && profileName(mouseKey, n)) || t("settings.appProfiles.profile", { n });
     return profileEnabled(n) ? base : t("settings.appProfiles.profileDisabled", { profile: base });
   }
 
   function removeRule(i: number) {
     profiles.rules.splice(i, 1);
-    editing = null;
+    picked = null;
     changed();
   }
 
   const value = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).value;
 </script>
 
-{#snippet picture(app: string)}
-  {#if icons[app]}<img class="icon" src={icons[app]} alt="" />{:else}<span class="icon none"></span>{/if}
+{#snippet picture(app: string, name: string)}
+  {#if icons[app]}<img class="icon" src={icons[app]} alt="" />{:else}<span class="icon none" aria-hidden="true">{name[0]?.toUpperCase()}</span>{/if}
 {/snippet}
 
-{#snippet mousePicker(chosen: number | null | undefined, name: string, empty: string, pick: (n: number | null) => void)}
-  <select aria-label={`${t("settings.appProfiles.colMouse")}: ${name}`} value={chosen ? String(chosen) : ""} disabled={!mouseProfiles}
-    onchange={(e) => pick(value(e) ? Number(value(e)) : null)}>
-    <option value="">{empty}</option>
-    {#each Array.from({ length: mouseProfiles }, (_, n) => n + 1) as n (n)}
-      <option value={String(n)} disabled={!profileEnabled(n)}>{profileLabel(n)}</option>
-    {/each}
-  </select>
-{/snippet}
-
-{#snippet kindPicker(chosen: AppKind, name: string, pick: (k: AppKind) => void)}
-  <select class="category" aria-label={`${t("settings.appProfiles.category")}: ${name}`} value={chosen} onchange={(e) => pick(value(e) as AppKind)}>
-    {#each ORDER as k (k)}<option value={k}>{KINDS[k]}</option>{/each}
-  </select>
-{/snippet}
-
-{#snippet groupHead(group: string, label: string, count: number)}
-  <button class="group" aria-expanded={isOpen(group)} disabled={forced && group !== "hidden"} onclick={() => toggle(group)}>
-    <span class="arrow" aria-hidden="true"></span>{label} <span class="muted small">{count}</span>
-  </button>
+{#snippet tile(program: string, name: string, on: boolean, open: () => void, note: string | null, remove: string, onremove: () => void)}
+  <li class="tile">
+    <button class="open" aria-pressed={on} title={program} onclick={open}>
+      {@render picture(program, name)}
+      <span class="name">{name}</span>
+      {#if note}<span class="slot">{note}</span>{/if}
+    </button>
+    <button class="ghost off" aria-label={remove} title={remove} onclick={onremove}><Icon name="close" size={14} /></button>
+  </li>
 {/snippet}
 
 <header class="page-head">
@@ -255,10 +295,6 @@
     </label>
   {/if}
 </header>
-
-<p class="lead">
-  {t("settings.appProfiles.lead")}
-</p>
 
 <div class="col gap">
 
@@ -285,161 +321,157 @@
         </div>
       </div>
     {:else}
-      {#if last}
-        {@const at = ruleOf(last)}
-        {@const name = at < 0 ? (installed(last)?.name ?? last) : nameOf(profiles.rules[at])}
-        <section>
-          <h2>{t("settings.appProfiles.last")}</h2>
-          <div class="card item last">
-            {@render picture(last)}
-            <span class="name"><strong>{name}</strong></span>
-            {@render mousePicker(at < 0 ? null : profiles.rules[at].mouse_profile, name, t("settings.appProfiles.choose"), (n) => assign(last, n))}
-          </div>
-        </section>
-      {/if}
-
-      <div class="row wrap tools">
-        <input class="grow" type="search" placeholder={t("settings.appProfiles.search")} aria-label={t("settings.appProfiles.search")} bind:value={search} />
-        <button onclick={addApp}>{t("settings.appProfiles.addApp")}</button>
-      </div>
-      {#if kinds.length > 1}
-        <div class="row wrap" role="group" aria-label={t("settings.appProfiles.category")}>
-          <button class="kind" aria-pressed={kind === "all"} onclick={() => (kind = "all")}>{t("settings.appProfiles.kind.all")}</button>
-          {#each kinds as k (k)}
-            <button class="kind" aria-pressed={kind === k} onclick={() => (kind = k)}>{KINDS[k]}</button>
-          {/each}
-        </div>
-      {/if}
-
-      <section>
-        <h2>{t("settings.appProfiles.withProfile")} <span class="muted small">{shownRules.length}</span></h2>
-        {#if !profiles.rules.length}
-          <p class="empty">{t("settings.appProfiles.noProfiles")}</p>
-        {:else if !shownRules.length}
-          <p class="muted small">{t("settings.appProfiles.noMatch")}</p>
-        {:else}
-          <ul class="card list">
-            {#each shownRules as { rule, i } (i)}
-              {@const name = nameOf(rule)}
-              <li>
-                <div class="item">
-                  {@render picture(rule.app)}
-                  <span class="name"><strong title={rule.app}>{name}</strong>{@render kindPicker(kindOf(rule), name, (k) => { rule.kind = k; changed(); })}</span>
-                  <div class="controls">
-                  {#if info.presets.length || rule.lighting}
-                    <select aria-label={`${t("settings.appProfiles.colLighting")}: ${name}`} value={rule.lighting ?? ""} onchange={(e) => { rule.lighting = value(e) || null; changed(); }}>
-                      <option value="">{t("settings.appProfiles.colLighting")}</option>
-                      {#each info.presets as preset (preset)}
-                        <option value={preset}>{preset}</option>
-                      {/each}
-                    </select>
-                  {/if}
-                  {@render mousePicker(rule.mouse_profile, name, t("settings.appProfiles.dontChange"), (n) => { rule.mouse_profile = n; changed(); })}
-                  <button class="ghost" aria-label={t("settings.appProfiles.edit", { name })} title={t("settings.appProfiles.edit", { name })} aria-expanded={editing === i}
-                    onclick={() => (editing = editing === i ? null : i)}><Icon name="edit" /></button>
-                  <button class="ghost" aria-label={`${t("settings.appProfiles.removeRule")}: ${name}`} title={t("settings.appProfiles.removeRule")} onclick={() => removeRule(i)}><Icon name="close" /></button>
-                  </div>
-                </div>
-                {#if editing === i}
-                  <div class="edit">
-                    <label>{t("settings.appProfiles.name")}
-                      <input value={rule.name ?? installed(rule.app)?.name ?? ""} oninput={(e) => { rule.name = value(e); changed(); }} />
-                    </label>
-                    <label>{t("settings.appProfiles.program")}
-                      <input list="recent-apps" placeholder={info.support.desktop === "Windows" ? "game.exe" : t("settings.appProfiles.windowClass2")} value={rule.app}
-                        oninput={(e) => { rule.app = value(e); rule.path = rule.folder = undefined; changed(); }} onblur={() => loadIcons([rule.app])} />
-                    </label>
-                    {#if info.support.desktop === "Windows"}<button onclick={() => choose(rule)}>{t("settings.appProfiles.browse")}</button>{/if}
-                    <button class="primary" onclick={() => (editing = null)}>{t("settings.appProfiles.done")}</button>
-                    <p class="muted small">
-                      {t("settings.appProfiles.focus.a")}<code>{focused ?? t("settings.appProfiles.none")}</code>
-                      {info.support.desktop === "Windows" ? t("settings.appProfiles.exeName") : t("settings.appProfiles.windowClass")}
-                      {installed(rule.app)?.note ?? ""}
-                    </p>
-                  </div>
-                {/if}
+      {@const windows = info.support.desktop === "Windows"}
+      <div class="page">
+        <div class="main">
+          <section>
+            <h2>{t("settings.appProfiles.withProfile")}</h2>
+            <ul class="grid">
+              <li class="tile">
+                <button class="open" aria-pressed={!rule && !app} onclick={() => (picked = null)}>
+                  <span class="icon none"><Icon name="mouse" /></span>
+                  <span class="name">{t("settings.appProfiles.outside")}</span>
+                  <span class="slot">{profiles.other_mouse_profile ? profileLabel(profiles.other_mouse_profile) : t("settings.appProfiles.goBack")}</span>
+                </button>
               </li>
-            {/each}
-          </ul>
-          <datalist id="recent-apps">
-            {#each recentApps as app (app)}<option value={app}></option>{/each}
-          </datalist>
-        {/if}
-        <div class="card item outside">
-          <span class="name"><strong>{t("settings.appProfiles.outside")}</strong><span class="muted small">{t("settings.appProfiles.outsideNote")}</span></span>
-          {@render mousePicker(profiles.other_mouse_profile, t("settings.appProfiles.outside"), t("settings.appProfiles.goBack"), (n) => { profiles.other_mouse_profile = n; changed(); })}
-        </div>
-        {#if !info.presets.length}
-          <p class="muted small">{t("settings.appProfiles.needPreset")}</p>
-        {/if}
-        {#if usesDisabledProfile}
-          <p class="muted small">
-            {t("settings.appProfiles.disabledSkipped")}
-          </p>
-        {/if}
-        {#if mouse && !mouseControllable}
-          <p class="muted small">
-            {#if mouse.bluetooth !== null}
-              {t("settings.appProfiles.bluetooth", { model: mouse.model })}
-            {:else}
-              {t("settings.appProfiles.untested", { model: mouse.model })}
-            {/if}
-          </p>
-        {/if}
-      </section>
-
-      {#if !apps}
-        <p class="loading">{t("settings.appProfiles.looking")}</p>
-      {:else if withoutRule.length}
-        <section>
-          <h2>{t("settings.appProfiles.withoutProfile")} <span class="muted small">{shownFree.length}</span></h2>
-          {#each ORDER as k (k)}
-            {@const group = shownFree.filter((a) => a.kind === k)}
-            {#if group.length}
-            <div class="card folder">
-            {@render groupHead(k, KINDS[k], group.length)}
-            {#if isOpen(k)}
-            <ul class="list">
-              {#each group as app (app.launcher + app.app + app.name)}
-                {@const n = suggested(app)}
-                <li class="item">
-                  {@render picture(app.app)}
-                  <span class="name"><strong title={app.app}>{app.name}</strong>{@render kindPicker(app.kind, app.name, (to) => move(app.app, to))}</span>
-                  {#if n}<button class="suggest" onclick={() => assign(app.app, n)}>{t("settings.appProfiles.use", { profile: profileLabel(n) })}</button>{/if}
-                  {#if mouseProfiles}
-                    {@render mousePicker(null, app.name, t("settings.appProfiles.choose"), (n) => assign(app.app, n))}
-                  {:else}
-                    <button onclick={() => assign(app.app, null)}>{t("settings.appProfiles.addApp")}</button>
-                  {/if}
-                  <button class="ghost" aria-label={t("settings.appProfiles.hide", { name: app.name })} title={t("settings.appProfiles.hide", { name: app.name })} onclick={() => hide(app.app, true)}><Icon name="close" /></button>
-                </li>
+              {#each profiles.rules as r, i (i)}
+                {@const name = nameOf(r)}
+                {@render tile(r.app, name, r === rule, () => (picked = { rule: i }), r.mouse_profile ? profileLabel(r.mouse_profile) : (r.lighting ?? t("settings.appProfiles.dontChange")),
+                  `${t("settings.appProfiles.removeRule")}: ${name}`, () => removeRule(i))}
               {/each}
             </ul>
-            {/if}
+          </section>
+
+          <section>
+            <div class="bar">
+              <h2>{t("settings.appProfiles.addProfile")}</h2>
+              <input type="search" placeholder={t("settings.appProfiles.search")} aria-label={t("settings.appProfiles.search")} bind:value={search} />
+              <Menu id="add-app" label={t("settings.appProfiles.addApp")}>
+                {#snippet children(close)}
+                  {#if windows}
+                    <button onclick={() => { close(); choose(); }}>{t("settings.appProfiles.browse")}</button>
+                    <button onclick={() => { close(); scan(); }}>{t("settings.appProfiles.scan")}</button>
+                  {:else}
+                    <button onclick={() => { close(); add(""); }}>{t("settings.appProfiles.appOrGame")}</button>
+                  {/if}
+                  {#each unlisted as recent (recent)}
+                    <button onclick={() => { close(); add(recent); }}>{recent}</button>
+                  {/each}
+                  <button onclick={() => { close(); look(); }}>{t("settings.appProfiles.again")}</button>
+                {/snippet}
+              </Menu>
             </div>
-            {/if}
-          {/each}
-          {#if !shownFree.length}
-            <p class="muted small">{t("settings.appProfiles.noMatch")}</p>
-          {/if}
-          {#if shownHidden.length}
-            <div class="card folder">
-              {@render groupHead("hidden", t("settings.appProfiles.hidden"), shownHidden.length)}
-              {#if isOpen("hidden")}
-                <ul class="list">
-                  {#each shownHidden as app (app.launcher + app.app + app.name)}
-                    <li class="item">
-                      {@render picture(app.app)}
-                      <span class="name"><strong title={app.app}>{app.name}</strong></span>
-                      <button aria-label={`${t("settings.appProfiles.show")}: ${app.name}`} onclick={() => hide(app.app, false)}>{t("settings.appProfiles.show")}</button>
-                    </li>
+            {#if !apps}
+              <p class="loading">{t("settings.appProfiles.looking")}</p>
+            {:else}
+              <div class="tabs" role="group" aria-label={t("settings.appProfiles.category")}>
+                {#each kinds as k (k)}
+                  <button aria-pressed={!query && at === k} onclick={() => { tab = k; search = ""; }}>{KINDS[k]} <span>{free.filter((a) => a.kind === k).length}</span></button>
+                {/each}
+                {#if hiddenApps.length}
+                  <button aria-pressed={!query && at === "hidden"} onclick={() => { tab = "hidden"; search = ""; }}>{t("settings.appProfiles.hidden")} <span>{hiddenApps.length}</span></button>
+                {/if}
+              </div>
+              {#if shown.length}
+                <ul class="grid">
+                  {#each shown as a (idOf(a))}
+                    {#if isHidden(a)}
+                      <li class="tile">
+                        <button class="open" aria-label={`${t("settings.appProfiles.show")}: ${a.name}`} onclick={() => hide(a, false)}>
+                          {@render picture(a.app, a.name)}<span class="name">{a.name}</span><span class="slot">{t("settings.appProfiles.show")}</span>
+                        </button>
+                      </li>
+                    {:else}
+                      {@render tile(a.app, a.name, a === app, () => (picked = { id: idOf(a) }), null, t("settings.appProfiles.hide", { name: a.name }), () => hide(a, true))}
+                    {/if}
                   {/each}
                 </ul>
+              {:else}
+                <p class="muted small">{t("settings.appProfiles.noMatch")}</p>
+              {/if}
+            {/if}
+            {#if appList.folders.length}
+              <p class="folders muted small">{t("settings.appProfiles.folders")}
+                {#each appList.folders as folder (folder)}
+                  <span>{folder}<button class="ghost" aria-label={t("settings.appProfiles.forget", { folder })} title={t("settings.appProfiles.forget", { folder })} onclick={() => forget(folder)}><Icon name="close" size={12} /></button></span>
+                {/each}
+              </p>
+            {/if}
+          </section>
+        </div>
+
+        <section class="side" aria-label={title}>
+          <div class="who">
+            {#if rule || app}{@render picture((rule ?? app)!.app, title)}{:else}<span class="icon none"><Icon name="mouse" /></span>{/if}
+            <div>
+              <h2>{title}</h2>
+              {#if rule || app}
+                <select class="category" aria-label={`${t("settings.appProfiles.category")}: ${title}`} value={rule ? kindOf(rule) : app!.kind} onchange={(e) => setKind(value(e) as AppKind)}>
+                  {#each ORDER as k (k)}<option value={k}>{KINDS[k]}</option>{/each}
+                </select>
+              {:else}
+                <p class="muted small">{t("settings.appProfiles.outsideNote")}</p>
               {/if}
             </div>
+          </div>
+
+          {#if mouseProfiles}
+            {@const n = app && suggested(app)}
+            <fieldset>
+              <legend>{t("settings.appProfiles.colMouse")}</legend>
+              {#if n}<button class="suggest" onclick={() => setMouse(n)}>{t("settings.appProfiles.use", { profile: profileLabel(n) })}</button>{/if}
+              {#each [null, ...Array.from({ length: mouseProfiles }, (_, i) => i + 1)] as p (p)}
+                <label class:on={(slot ?? null) === p}>
+                  <input type="radio" name="mouse-profile" checked={(slot ?? null) === p} disabled={p !== null && !profileEnabled(p)} onchange={() => setMouse(p)} />
+                  {p ? profileLabel(p) : rule || app ? t("settings.appProfiles.noProfile") : t("settings.appProfiles.goBack")}
+                </label>
+              {/each}
+            </fieldset>
+          {/if}
+          {#if usesDisabledProfile}<p class="muted small">{t("settings.appProfiles.disabledSkipped")}</p>{/if}
+          {#if mouse && !mouseControllable}
+            <p class="muted small">
+              {mouse.bluetooth !== null ? t("settings.appProfiles.bluetooth", { model: mouse.model }) : t("settings.appProfiles.untested", { model: mouse.model })}
+            </p>
+          {/if}
+
+          {#if (rule || app) && (info.presets.length || rule?.lighting)}
+            <label class="field">{t("settings.appProfiles.colLighting")}
+              <select value={rule?.lighting ?? ""} onchange={(e) => setLighting(value(e) || null)}>
+                <option value="">{t("settings.appProfiles.dontChange")}</option>
+                {#each info.presets as preset (preset)}<option value={preset}>{preset}</option>{/each}
+              </select>
+            </label>
+          {/if}
+
+          {#if rule}
+            {@const edited = rule}
+            <details bind:open={editing}>
+              <summary>{t("settings.appProfiles.edit", { name: title })}</summary>
+              <label class="field">{t("settings.appProfiles.name")}
+                <input value={edited.name ?? installed(edited.app)?.name ?? ""} oninput={(e) => { edited.name = value(e); changed(); }} />
+              </label>
+              <label class="field">{t("settings.appProfiles.program")}
+                <input list="recent-apps" placeholder={windows ? "game.exe" : t("settings.appProfiles.windowClass2")} value={edited.app}
+                  oninput={(e) => { edited.app = value(e); edited.path = edited.folder = undefined; changed(); }} onblur={() => loadIcons([edited.app])} />
+              </label>
+              <datalist id="recent-apps">
+                {#each recentApps as recent (recent)}<option value={recent}></option>{/each}
+              </datalist>
+              {#if windows}<button onclick={() => choose(edited)}>{t("settings.appProfiles.browse")}</button>{/if}
+              <p class="muted small">
+                {t("settings.appProfiles.focus.a")}<code>{focused ?? t("settings.appProfiles.none")}</code>
+                {windows ? t("settings.appProfiles.exeName") : t("settings.appProfiles.windowClass")}
+                {installed(edited.app)?.note ?? ""}
+              </p>
+            </details>
+            <button class="ghost wide" onclick={() => removeRule(profiles.rules.indexOf(edited))}>{t("settings.appProfiles.removeRule")}</button>
+          {:else if app}
+            {@const a = app}
+            <button class="ghost wide" onclick={() => hide(a, true)}>{t("settings.appProfiles.hide", { name: a.name })}</button>
           {/if}
         </section>
-      {/if}
+      </div>
     {/if}
   {:else if !error}
     <p class="loading">{t("settings.appProfiles.reading")}</p>
@@ -447,194 +479,82 @@
 </div>
 
 <style>
-  .gap {
-    gap: 16px;
-  }
+  .gap { gap: 16px; }
+  .command { user-select: all; overflow-wrap: anywhere; }
+  code { color: var(--text); overflow-wrap: anywhere; }
 
-  h2 {
-    margin: 0 0 8px;
-  }
+  .page { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 28px; align-items: start; }
+  .main { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
+  h2 { margin: 0; font-size: 17px; }
 
-  code {
-    color: var(--text);
-  }
-
-  .list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .list li + li {
-    border-top: 1px solid var(--line);
-  }
-
-  .item {
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
+  .tile { position: relative; display: flex; }
+  .open {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     align-items: center;
-    gap: 10px 14px;
-    padding: 10px 16px;
-  }
-
-  .item select {
-    width: 245px;
-    min-width: 0;
-  }
-
-  /* Reads as a line of text until it is pointed at. */
-  .item .category {
-    align-self: flex-start;
-    width: auto;
-    max-width: 100%;
-    margin-left: -6px;
-    padding: 1px 26px 1px 6px;
-    border-color: transparent;
-    background-color: transparent;
-    color: var(--muted);
-    font-size: 13px;
-  }
-
-  .item .category:hover {
-    border-color: var(--line-strong);
-    color: var(--text);
-  }
-
-  .folder .name { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
-  .folder .item .category { align-self: center; }
-
-  /* The category and the cross wait until the row is pointed at or reached with the keyboard: there are dozens. */
-  @media (hover: hover) {
-    .folder .item :is(.category, .ghost) { opacity: 0; }
-    .folder .item:is(:hover, :focus-within) :is(.category, .ghost) { opacity: 1; }
-  }
-
-  .folder {
-    padding: 0;
-  }
-
-  .folder + .folder {
-    margin-top: 10px;
-  }
-
-  .group {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
-    padding: 12px 16px;
-    border: none;
-    background: transparent;
-    font-weight: 600;
-    text-align: left;
-  }
-
-  .group:disabled {
-    opacity: 1;
-    cursor: default;
-  }
-
-  .group + .list {
-    border-top: 1px solid var(--line);
-  }
-
-  .arrow {
-    width: 8px;
-    height: 8px;
-    border: solid currentColor;
-    border-width: 0 2px 2px 0;
-    transform: rotate(-45deg);
-  }
-
-  .group[aria-expanded="true"] .arrow {
-    transform: translateY(-2px) rotate(45deg);
-  }
-
-  .controls {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-    margin-left: auto;
-  }
-
-  .name {
-    display: flex;
-    flex: 1 1 180px;
-    flex-direction: column;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .icon {
-    width: 40px;
-    height: 40px;
-    flex: none;
-  }
-
-  .icon.none {
-    border: 1px dashed var(--line-strong);
-    border-radius: var(--radius-sm);
-  }
-
-  .last {
-    border-radius: 14px;
-    background: var(--panel-2);
-  }
-
-  .last .icon {
-    width: 56px;
-    height: 56px;
-  }
-
-  .last strong {
-    font-size: 18px;
-  }
-
-  .outside {
-    margin-top: 12px;
-  }
-
-  .kind {
+    min-height: 128px;
+    padding: 16px 8px 12px;
     border-color: transparent;
+    border-radius: var(--radius);
     background: var(--panel);
-    padding: 6px 14px;
-    border-radius: 999px;
+    font-weight: 500;
+    text-align: center;
+  }
+  .open:hover { background: var(--panel-2); }
+  .open[aria-pressed="true"] { border-color: var(--accent); background: var(--panel-2); }
+  .icon { width: 44px; height: 44px; flex: none; }
+  .icon.none { display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--panel-3); font-size: 18px; }
+  .name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+  .slot { max-width: 100%; margin-top: auto; overflow: hidden; color: var(--accent-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* The cross waits until the app is pointed at or reached with the keyboard: there are dozens. */
+  .off { position: absolute; top: 4px; right: 4px; padding: 6px; }
+  @media (hover: hover) {
+    .off { opacity: 0; }
+    .tile:is(:hover, :focus-within) .off { opacity: 1; }
   }
 
-  .kind[aria-pressed="true"] {
-    background: var(--selection);
-    color: var(--accent-2);
-  }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+  .bar input { flex: 1; min-width: 150px; max-width: 340px; margin-left: auto; }
+  .bar :global(.pop) { right: 0; left: auto; }
 
-  .suggest {
-    border-color: var(--accent);
-  }
+  .tabs { display: flex; flex-wrap: wrap; gap: 0 15px; margin-top: 10px; border-bottom: 1px solid var(--line); }
+  .tabs button { padding: 10px 0; border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-size: 13px; }
+  .tabs button[aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
+  .tabs span { color: var(--faint); font-size: 12px; font-weight: 400; }
 
-  .edit {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 12px;
-    padding: 4px 16px 16px 70px;
-  }
+  .folders { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 16px 0 0; }
+  .folders span { display: inline-flex; align-items: center; color: var(--text); overflow-wrap: anywhere; }
+  .folders button { padding: 6px; }
 
-  .edit label {
-    display: flex;
-    flex: 1 1 170px;
-    flex-direction: column;
-    gap: 6px;
-    font-size: 13px;
-    color: var(--muted);
-  }
+  .side { position: sticky; top: 20px; display: flex; flex-direction: column; gap: 18px; min-width: 0; padding: 20px; border-radius: 14px; background: var(--panel); }
+  .side > p { margin: 0; }
+  .who { display: flex; align-items: center; gap: 14px; }
+  .who .icon { width: 56px; height: 56px; }
+  .who div { min-width: 0; }
+  .who h2 { line-height: 1.25; overflow-wrap: anywhere; }
+  .who p { margin: 4px 0 0; }
+  /* Reads as a line of text until it is pointed at. */
+  .category { width: auto; max-width: 100%; margin: 2px 0 0 -6px; padding: 2px 26px 2px 6px; border-color: transparent; background-color: transparent; color: var(--muted); font-size: 13px; }
+  .category:hover { border-color: var(--line-strong); color: var(--text); }
 
-  .edit p {
-    flex-basis: 100%;
-    margin: 0;
-  }
+  fieldset { min-width: 0; margin: 0; padding: 0; border: none; }
+  legend { margin-bottom: 8px; padding: 0; color: var(--muted); font-size: 14px; font-weight: 600; }
+  fieldset label { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 4px 10px; border-radius: var(--radius-sm); cursor: pointer; overflow-wrap: anywhere; }
+  fieldset label:hover { background: var(--panel-2); }
+  fieldset label.on { background: var(--selection); color: var(--accent-2); font-weight: 600; }
+  fieldset label:has(:disabled) { color: var(--faint); cursor: default; }
+  fieldset input { flex: none; accent-color: var(--accent); }
+  .suggest { width: 100%; margin-bottom: 8px; border-color: var(--accent); }
 
-  .command {
-    user-select: all;
-    overflow-wrap: anywhere;
-  }
+  .field { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 13px; }
+  .field :is(input, select) { width: 100%; min-width: 0; }
+  details > :global(* + *) { margin-top: 12px; }
+  summary { color: var(--muted); font-size: 13px; cursor: pointer; overflow-wrap: anywhere; }
+  .wide { width: 100%; }
+
+  @media (max-width: 1000px) { .page { grid-template-columns: minmax(0, 1fr) 240px; gap: 18px; } .side { padding: 16px; } }
 </style>

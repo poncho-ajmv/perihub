@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({
   setupFocus: vi.fn(),
   installedApps: vi.fn(),
   chooseApp: vi.fn(),
+  chooseFolder: vi.fn(),
   appIcons: vi.fn(),
   onFocus: vi.fn(),
 }));
@@ -123,7 +124,10 @@ describe("App profiles", () => {
   const rivals = { ...game, name: "Marvel Rivals", launcher: "Steam", app: "Marvel.exe", exe: "C:\\R\\Marvel.exe", folder: "C:\\R" };
   const word = { ...game, name: "Word", app: "WINWORD.EXE", kind: "office" };
   const mouse = { model: "G502", verified: true, bluetooth: null, product_id: 0xc098, onboard: { profile_count: 3 } } as unknown as DeviceStatus["mouse"];
-  const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const button = (name: RegExp | string) => screen.getByRole("button", { name });
+  const open = (name: RegExp | string) => fireEvent.click(button(name));
+  /** Chooses in the panel. */
+  const pick = (profile: string) => fireEvent.click(screen.getByRole("radio", { name: profile }));
 
   it("lists what is installed by kind and gives a profile in one step, saved once even on leaving", async () => {
     api.profiles.mockResolvedValue(windows());
@@ -131,13 +135,16 @@ describe("App profiles", () => {
     const page = render(AppProfiles, { status: { ...status, mouse } });
     await flush();
     expect(screen.queryByText("PeriHub")).toBeNull();
-    await fireEvent.click(screen.getByRole("button", { name: "Office" }));
+    expect(screen.queryByText("Word")).toBeNull();
+    await open(/^Office 1/);
     expect(screen.queryByText("Marvel Rivals")).toBeNull();
-    await fireEvent.click(screen.getByRole("button", { name: "All" }));
+    // A search looks in every category.
     await fireEvent.input(screen.getByLabelText("Search apps and games"), { target: { value: "marvel" } });
     expect(screen.queryByText("Word")).toBeNull();
-    await pick("Mouse profile: Marvel Rivals", "2");
-    expect(screen.getByRole("button", { name: "Remove rule: Marvel Rivals" })).toBeTruthy();
+    await open("Marvel Rivals");
+    await pick("Slot 2");
+    expect(button("Remove rule: Marvel Rivals")).toBeTruthy();
+    expect(button(/Marvel Rivals Slot 2/)).toBeTruthy();
     expect(api.setProfiles).not.toHaveBeenCalled();
     page.unmount();
     const rule = { app: "Marvel.exe", name: "Marvel Rivals", kind: "game", path: rivals.exe, folder: rivals.folder, lighting: null, mouse_profile: 2 };
@@ -150,22 +157,17 @@ describe("App profiles", () => {
     expect(api.setProfiles).toHaveBeenCalledOnce();
   });
 
-  it("keeps what the user folds, takes off the list and moves to another category", async () => {
+  it("keeps what the user takes off the list and moves to another category", async () => {
     api.profiles.mockResolvedValue(windows());
     api.installedApps.mockResolvedValue([rivals, word]);
     const first = render(AppProfiles, { status: { ...status, mouse } });
     await flush();
-    const group = (name: RegExp) => screen.getByRole("button", { name });
-    // Only the games start open.
-    expect(screen.getByText("Marvel Rivals")).toBeTruthy();
-    expect(screen.queryByText("Word")).toBeNull();
-    await fireEvent.click(group(/^Games 1/));
-    expect(screen.queryByText("Marvel Rivals")).toBeNull();
-    await fireEvent.click(group(/^Office 1/));
+    await open(/^Office 1/);
+    await open("Word");
     await fireEvent.change(screen.getByLabelText("Category: Word"), { target: { value: "other" } });
     expect(screen.queryByRole("button", { name: /^Office 1/ })).toBeNull();
-    await fireEvent.click(group(/^Other 1/));
-    await fireEvent.click(group(/^Take Word off the list/));
+    await open(/^Other 1/);
+    await fireEvent.click(screen.getAllByRole("button", { name: "Take Word off the list" })[0]);
     expect(screen.queryByText("Word")).toBeNull();
     first.unmount();
 
@@ -173,16 +175,55 @@ describe("App profiles", () => {
     reloadAppList();
     render(AppProfiles, { status: { ...status, mouse } });
     await flush();
-    expect(screen.queryByText("Marvel Rivals")).toBeNull();
-    await fireEvent.click(group(/^Taken off the list 1/));
-    await fireEvent.click(group(/^Show again: Word/));
-    expect(group(/^Other 1/)).toBeTruthy();
+    await open(/^Taken off the list 1/);
+    await open("Show again: Word");
+    await open(/^Other 1/);
     expect(screen.getByText("Word")).toBeTruthy();
     expect(api.setProfiles).not.toHaveBeenCalled();
   });
 
+  it("looks in the folders the user chose, remembers them and stops when told", async () => {
+    api.profiles.mockResolvedValue(windows());
+    api.installedApps.mockImplementation(async (folders: string[]) => (folders.length ? [rivals, word] : [word]));
+    const first = render(AppProfiles, { status: { ...status, mouse } });
+    await flush();
+    api.chooseFolder.mockResolvedValueOnce(null).mockResolvedValue("D:\\Juegos");
+    for (const calls of [1, 2, 3]) {
+      await open("Add an app");
+      await open("Scan a folder…");
+      await flush();
+      // Cancelled first; then the same folder twice is kept once.
+      expect(api.installedApps).toHaveBeenCalledTimes(calls);
+    }
+    expect(api.installedApps).toHaveBeenLastCalledWith(["D:\\Juegos"]);
+    first.unmount();
+
+    reloadAppList();
+    render(AppProfiles, { status: { ...status, mouse } });
+    await flush();
+    expect(api.installedApps).toHaveBeenLastCalledWith(["D:\\Juegos"]);
+    expect(screen.getByText("Marvel Rivals")).toBeTruthy();
+    await open("Stop scanning D:\\Juegos");
+    await flush();
+    expect(api.installedApps).toHaveBeenLastCalledWith([]);
+    expect(screen.queryByText("Marvel Rivals")).toBeNull();
+  });
+
+  it("gives an app back to the list when its profile is taken away", async () => {
+    const rules = [{ app: "Marvel.exe", lighting: null, mouse_profile: 2 }];
+    api.profiles.mockResolvedValue(windows({ profiles: { enabled: true, rules } }));
+    api.installedApps.mockResolvedValue([rivals]);
+    const page = render(AppProfiles, { status: { ...status, mouse } });
+    await flush();
+    await open(/^Marvel Rivals/);
+    await pick("No profile");
+    expect(button(/^Games 1/)).toBeTruthy();
+    page.unmount();
+    expect(api.setProfiles.mock.calls.at(-1)![0].rules).toEqual([]);
+  });
+
   it("starts afresh when the saved list cannot be read", async () => {
-    for (const saved of ["{", "null", '{"open":{"game":"no"},"hidden":[1],"kinds":{"marvel.exe":"music"}}']) {
+    for (const saved of ["{", "null", '{"folders":"C:","open":{"game":true},"hidden":[1],"kinds":{"marvel.exe":"music"}}']) {
       localStorage.setItem("perihub.appList", saved);
       reloadAppList();
       api.profiles.mockResolvedValue(windows());
@@ -200,12 +241,15 @@ describe("App profiles", () => {
     api.installedApps.mockResolvedValue([rivals, word]);
     const page = render(AppProfiles, { status: { ...status, mouse } });
     await flush();
-    expect(screen.getAllByRole("button", { name: /^Use / })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^Use / })).toBeNull();
+    await open("Marvel Rivals");
+    expect(button("Use Rivals")).toBeTruthy();
     page.unmount();
     expect(api.setProfiles).not.toHaveBeenCalled();
     const again = render(AppProfiles, { status: { ...status, mouse } });
     await flush();
-    await fireEvent.click(screen.getByRole("button", { name: "Use Slot 3 — Rivals" }));
+    await open("Marvel Rivals");
+    await open("Use Rivals");
     again.unmount();
     expect(api.setProfiles.mock.calls[0][0].rules[0]).toMatchObject({ app: "Marvel.exe", mouse_profile: 3 });
   });
@@ -214,7 +258,9 @@ describe("App profiles", () => {
     api.profiles.mockResolvedValue(windows({ recent: ["perihub.exe", "tool.exe"] }));
     const page = render(AppProfiles, { status: { ...status, mouse } });
     await flush();
-    await fireEvent.click(screen.getByRole("button", { name: "Add an app" }));
+    await open("Add an app");
+    await open("tool.exe");
+    await fireEvent.click(screen.getByText("Edit tool.exe"));
     expect((screen.getByLabelText("Program") as HTMLInputElement).value).toBe("tool.exe");
     api.chooseApp.mockResolvedValueOnce(null).mockResolvedValueOnce(rivals);
     const choose = screen.getByRole("button", { name: "Choose the program…" });
@@ -228,7 +274,8 @@ describe("App profiles", () => {
     await fireEvent.change(screen.getByLabelText(/^Category: /), { target: { value: "design" } });
     // Another program is not the file and folder chosen before.
     await fireEvent.input(screen.getByLabelText("Program"), { target: { value: "mine.exe" } });
-    await pick("Mouse profile: Desktop", "1");
+    await open(/^Desktop/);
+    await pick("Slot 1");
     page.unmount();
     expect(JSON.parse(JSON.stringify(api.setProfiles.mock.calls.at(-1)![0]))).toEqual({
       enabled: false,
@@ -246,7 +293,7 @@ describe("App profiles", () => {
     for (const name of ["One", "launcher.exe", "launcher.exe"]) {
       const page = render(AppProfiles, { status });
       await flush();
-      expect(screen.getByText(name)).toBeTruthy();
+      expect(screen.getByRole("button", { name: new RegExp(`^${name} `) })).toBeTruthy();
       expect(page.container.querySelector("img.icon")).toBeTruthy();
       expect(screen.queryByRole("alert")).toBeNull();
       page.unmount();
@@ -269,10 +316,9 @@ describe("App profiles", () => {
     render(AppProfiles, { status: { ...status, mouse: g502 } });
     await flush();
 
-    const options = screen.getAllByRole("option") as HTMLOptionElement[];
-    expect(options.find((o) => o.textContent?.includes("Slot 3"))?.disabled).toBe(false);
-    const p4 = options.find((o) => o.textContent?.includes("Slot 4 (disabled on mouse)"));
-    expect(p4?.disabled).toBe(true);
+    const slot = (name: string) => screen.getByRole("radio", { name }) as HTMLInputElement;
+    expect(slot("Slot 3").disabled).toBe(false);
+    expect(slot("Slot 4 (disabled on mouse)").disabled).toBe(true);
     expect(screen.getByText(/Rules set to a disabled profile are skipped/)).toBeTruthy();
   });
 });
