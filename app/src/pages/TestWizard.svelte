@@ -709,6 +709,8 @@
 {/if}
 
 <style>
+  .card { max-width: 860px; }
+
   .steps {
     display: flex;
     flex-wrap: wrap;

@@ -500,6 +500,15 @@
     color: var(--text);
   }
 
+  .folder .name { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
+  .folder .item .category { align-self: center; }
+
+  /* The category and the cross wait until the row is pointed at or reached with the keyboard: there are dozens. */
+  @media (hover: hover) {
+    .folder .item :is(.category, .ghost) { opacity: 0; }
+    .folder .item:is(:hover, :focus-within) :is(.category, .ghost) { opacity: 1; }
+  }
+
   .folder {
     padding: 0;
   }
@@ -569,8 +578,8 @@
   }
 
   .last {
-    border-color: var(--accent);
-    background: var(--selection);
+    border-radius: 14px;
+    background: var(--panel-2);
   }
 
   .last .icon {
@@ -587,14 +596,15 @@
   }
 
   .kind {
-    padding: 5px 14px;
+    border-color: transparent;
+    background: var(--panel);
+    padding: 6px 14px;
     border-radius: 999px;
   }
 
   .kind[aria-pressed="true"] {
-    border-color: var(--accent);
-    background: var(--accent-soft);
-    color: var(--text);
+    background: var(--selection);
+    color: var(--accent-2);
   }
 
   .suggest {
