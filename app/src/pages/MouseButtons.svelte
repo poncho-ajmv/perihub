@@ -84,6 +84,21 @@
     side?.firstElementChild?.scrollIntoView?.({ block: "nearest" });
   }
 
+  /** The function dragged from the list, to drop on a button of the drawing or on its name. */
+  let dragged = $state<ButtonAction | null>(null);
+  function over(e: DragEvent, button: number | null) {
+    if (!dragged || readOnly) return;
+    hovered = button;
+    if (button !== null) e.preventDefault();
+  }
+  function drop(e: DragEvent, button: number | null) {
+    if (!dragged || readOnly || button === null) return;
+    e.preventDefault();
+    update(button, $state.snapshot(dragged) as ButtonAction);
+    dragged = hovered = null;
+    pick(button);
+  }
+
   function update(i: number, action: ButtonAction) {
     if (layer === "normal") settings.buttons[i] = action;
     else settings.gshift_buttons[i] = action;
@@ -96,6 +111,7 @@
       {@const name = mouseButtonName(info.product_id, spot.button)}
       {@const action = describe(list[spot.button])}
       <button style="top: {spot.y}px" class="label" class:on={spot.button === shown} class:off={list[spot.button].type === "disabled"}
+        class:over={dragged && spot.button === hovered} ondragover={(e) => over(e, spot.button)} ondrop={(e) => drop(e, spot.button)}
         aria-pressed={spot.button === shown} onclick={() => pick(spot.button)}
         onpointerenter={() => (hovered = spot.button)} onpointerleave={() => (hovered = null)}>
         <strong title={name === action ? action : `${name}: ${action}`}>{action}</strong>
@@ -113,10 +129,14 @@
     {:else}
       <fieldset disabled={readOnly}>
         <section>
-          <h2>{mouseButtonName(info.product_id, shown)}</h2>
+          <div>
+            <h2>{mouseButtonName(info.product_id, shown)}</h2>
+            {#if list[shown] && describe(list[shown]) !== mouseButtonName(info.product_id, shown)}<p class="does">{describe(list[shown])}</p>{/if}
+          </div>
           {#if list[shown]}{#key shown + layer}
             <ButtonActionEditor action={list[shown]} {keys} {library} {macroSpace} softMacros={soft?.macros ?? []} onsoftsaved={refreshSoft}
-              name={mouseButtonName(info.product_id, shown)} allowDisabledHint={layer === "gshift"} onchange={(a) => update(shown, a)} />
+              name={mouseButtonName(info.product_id, shown)} allowDisabledHint={layer === "gshift"} ondrag={(a) => (dragged = a)}
+              assigned={list.map((a, i) => ({ name: mouseButtonName(info.product_id, i), action: a }))} onchange={(a) => update(shown, a)} />
           {/key}{/if}
         </section>
       </fieldset>
@@ -129,7 +149,7 @@
         <MouseDrawing productId={info.product_id} side={fromSide} lights={profileLights(info.product_id, info.led_zones, settings.leds)} />
       {:else}
         {@render labels("left")}
-        <MouseDrawing productId={info.product_id} count={list.length} side={fromSide} lights={profileLights(info.product_id, info.led_zones, settings.leds)} bind:spots selected={shown} {hovered} onpick={pick} onhover={(n) => (hovered = n)} />
+        <MouseDrawing productId={info.product_id} count={list.length} side={fromSide} lights={profileLights(info.product_id, info.led_zones, settings.leds)} bind:spots selected={shown} {hovered} onpick={pick} onhover={(n) => (hovered = n)} ondragto={over} ondropon={drop} />
         {@render labels("right")}
       {/if}
     </div>
@@ -158,7 +178,7 @@
 <style>
   fieldset { border: none; margin: 0; min-width: 0; padding: 0; }
 
-  .bench { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px 28px; align-items: start; }
+  .bench { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 14px 28px; align-items: start; }
 
   .stage { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .view { display: grid; grid-template-columns: minmax(0, 200px) auto minmax(0, 200px); justify-content: center; }
@@ -202,18 +222,19 @@
   .label strong + span { -webkit-line-clamp: 1; line-clamp: 1; }
   .label .heard { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .label.off strong { color: var(--faint); font-weight: 500; }
-  .label.on, .label.on:hover:not(:disabled) { border-color: var(--accent); }
+  .label.on, .label.over, .label.on:hover:not(:disabled) { border-color: var(--accent); }
   .label.on strong { color: var(--accent-2); }
 
   /* A long list scrolls by itself: the mouse stays in sight. */
-  .side { min-width: 0; max-height: 476px; overflow-y: auto; scrollbar-width: thin; padding-right: 6px; }
+  .side { min-width: 0; max-height: max(410px, calc(100vh - 280px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; padding: 16px 16px 0; background: var(--panel); border-radius: 14px; }
   .side :global(section) { display: flex; flex-direction: column; gap: 14px; }
   .side :global(section + section) { margin-top: 28px; }
   .side :global(h2) { font-size: 16px; }
+  .does { margin-top: 2px; font-size: 13px; color: var(--accent-2); }
   .warn { color: var(--warn); }
 
   /* The room of a bigger window goes to the mouse. */
-  @media (min-width: 1500px) and (min-height: 940px) { .view { zoom: 1.2; } .side { max-height: 560px; } }
-  @media (max-width: 1300px) { .bench { grid-template-columns: 236px minmax(0, 1fr); column-gap: 14px; } }
-  @media (max-width: 1100px) { .view { zoom: 0.85; } .side { max-height: 410px; } }
+  @media (min-width: 1500px) and (min-height: 940px) { .view { zoom: 1.2; } .bench { grid-template-columns: 380px minmax(0, 1fr); } }
+  @media (max-width: 1300px) { .bench { grid-template-columns: 270px minmax(0, 1fr); column-gap: 14px; } }
+  @media (max-width: 1100px) { .view { zoom: 0.85; } }
 </style>

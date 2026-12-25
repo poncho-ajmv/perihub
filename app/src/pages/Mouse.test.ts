@@ -1082,13 +1082,14 @@ describe("a read-only mouse without lights (G502 X)", () => {
   it("lets you look at the G-Shift layer even though the controls are disabled", async () => {
     withGShift();
     await open(readOnly, "buttons");
-    const gshift = screen.getByRole("button", { name: "G-Shift" }) as HTMLButtonElement;
+    // The switch under the drawing; the function of the same name is in the list.
+    const gshift = screen.getAllByRole("button", { name: "G-Shift" }).find((b) => b.closest(".switches")) as HTMLButtonElement;
     expect(gshift.disabled).toBe(false);
     await fireEvent.click(gshift);
     expect(screen.getByText(/Functions used while you hold/)).toBeTruthy();
     expect(screen.queryByText(/No button has the G-Shift function/)).toBeNull();
     // The editors stay disabled.
-    const editors = [screen.getByRole("button", { name: "Media key" }), screen.getByRole("button", { name: "Disabled" })];
+    const editors = [screen.getByRole("button", { name: "Keys" }), screen.getByRole("searchbox")];
     expect(editors.length).toBeGreaterThan(0);
     expect(editors.every((e) => e.matches(":disabled"))).toBe(true);
   });
@@ -1154,12 +1155,61 @@ describe("the sections of the page", () => {
     });
     await open(info, "buttons");
     const save = screen.getByRole("button", { name: "Save to mouse" }) as HTMLButtonElement;
-    await fireEvent.click(screen.getByRole("button", { name: "Media key" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Keys" }));
     expect(save.disabled).toBe(true);
     await fireEvent.click(screen.getByRole("button", { name: "Commands" }));
     await fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     await fireEvent.click(save);
     await wait(0);
     expect(api.saveProfile.mock.calls[0][1].buttons).toEqual([{ type: "key", modifiers: 1, key: 6 }, { type: "mouse", button: 1 }]);
+  });
+
+  const saved = async () => {
+    await fireEvent.click(screen.getByRole("button", { name: "Save to mouse" }));
+    await wait(0);
+    return api.saveProfile.mock.calls[0][1].buttons;
+  };
+
+  it("assigns the combination pressed, and a modifier alone only waits", async () => {
+    catalog();
+    await open(info, "buttons");
+    await fireEvent.click(screen.getByRole("button", { name: "Keys" }));
+    const capture = screen.getByRole("button", { name: /press a key/ });
+    await fireEvent.keyDown(capture, { code: "KeyC", key: "c" });
+    expect((screen.getByRole("button", { name: "Save to mouse" }) as HTMLButtonElement).disabled).toBe(true);
+    await fireEvent.click(capture);
+    await fireEvent.keyDown(capture, { code: "ShiftLeft", key: "Shift", shiftKey: true });
+    expect(capture.getAttribute("aria-pressed")).toBe("true");
+    await fireEvent.keyDown(capture, { code: "Enter", key: "Enter", shiftKey: true });
+    expect((await saved())[0]).toEqual({ type: "key", modifiers: 2, key: 0x28 });
+  });
+
+  it("moves a DPI level along the scale, and by the mouse's own step with the arrow keys", async () => {
+    await open(info, "dpi");
+    const knob = screen.getByRole("slider", { name: "DPI 1" }) as HTMLInputElement;
+    expect(knob.getAttribute("aria-valuetext")).toBe("800");
+    await fireEvent.keyDown(knob, { key: "ArrowRight" });
+    expect(firstLevel().value).toBe(String(800 + info.dpi.step));
+    await fireEvent.input(knob, { target: { value: "0" } });
+    expect(firstLevel().value).toBe(String(info.dpi.min));
+    await fireEvent.input(knob, { target: { value: "1" } });
+    expect(firstLevel().value).toBe(String(info.dpi.max));
+  });
+
+  it("finds a function by its name, and a function dragged onto a button is its function", async () => {
+    catalog();
+    api.mouseState.mockImplementation(async () => {
+      const s = state();
+      for (const p of s.profiles) p.settings.buttons = [{ type: "mouse", button: 1 }, { type: "mouse", button: 2 }];
+      return s;
+    });
+    await open(info, "buttons");
+    await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "MUTE" } });
+    const mute = screen.getByRole("button", { name: "Mute" });
+    await fireEvent.dragStart(mute);
+    const label = screen.getAllByRole("button", { name: "Right click" }).find((b) => b.closest(".labels"))!;
+    await fireEvent.dragOver(label);
+    await fireEvent.drop(label);
+    expect(await saved()).toEqual([{ type: "mouse", button: 1 }, { type: "consumer", usage: 0xe2 }]);
   });
 });
