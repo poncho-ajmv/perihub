@@ -205,7 +205,7 @@ describe("App profiles", () => {
     expect(api.setProfiles).not.toHaveBeenCalled();
     const again = render(AppProfiles, { status: { ...status, mouse } });
     await flush();
-    await fireEvent.click(screen.getByRole("button", { name: "Use Profile 3 — Rivals" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Use Slot 3 — Rivals" }));
     again.unmount();
     expect(api.setProfiles.mock.calls[0][0].rules[0]).toMatchObject({ app: "Marvel.exe", mouse_profile: 3 });
   });
@@ -228,7 +228,7 @@ describe("App profiles", () => {
     await fireEvent.change(screen.getByLabelText(/^Category: /), { target: { value: "design" } });
     // Another program is not the file and folder chosen before.
     await fireEvent.input(screen.getByLabelText("Program"), { target: { value: "mine.exe" } });
-    await pick("Mouse profile: Everywhere else", "1");
+    await pick("Mouse profile: Desktop", "1");
     page.unmount();
     expect(JSON.parse(JSON.stringify(api.setProfiles.mock.calls.at(-1)![0]))).toEqual({
       enabled: false,
@@ -270,8 +270,8 @@ describe("App profiles", () => {
     await flush();
 
     const options = screen.getAllByRole("option") as HTMLOptionElement[];
-    expect(options.find((o) => o.textContent?.includes("Profile 3"))?.disabled).toBe(false);
-    const p4 = options.find((o) => o.textContent?.includes("Profile 4 (disabled on mouse)"));
+    expect(options.find((o) => o.textContent?.includes("Slot 3"))?.disabled).toBe(false);
+    const p4 = options.find((o) => o.textContent?.includes("Slot 4 (disabled on mouse)"));
     expect(p4?.disabled).toBe(true);
     expect(screen.getByText(/Rules set to a disabled profile are skipped/)).toBeTruthy();
   });

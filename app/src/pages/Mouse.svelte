@@ -37,6 +37,8 @@
   import MouseButtons from "./MouseButtons.svelte";
   import MouseLighting from "./MouseLighting.svelte";
   import Icon from "../components/Icon.svelte";
+  import MouseDrawing from "../components/MouseDrawing.svelte";
+  import MouseMemory from "../components/MouseMemory.svelte";
   import MouseProfiles from "../components/MouseProfiles.svelte";
   import More from "../components/More.svelte";
 
@@ -68,20 +70,20 @@
   /** The unsaved changes of the profiles not shown now, by number: they are there again when the profile is chosen. */
   let drafts = $state<Record<number, ProfileSettings>>({});
   const deviceKey = $derived(info ? logitechMouseKey(info.product_id) : "");
-  const selectedCustomName = $derived(deviceKey ? profileName(deviceKey, selected) : "");
   /**
    * The Lighting section needs LED zones. They come from the mouse's color LED effects feature (0x8070 or
    * 0x8071), the only way PeriHub finds them, so a mouse that lists none has no lights PeriHub can drive. A mouse
    * with only lights without colour (0x1300) has the section too, to show them.
    */
   const hasLights = $derived(!!info && (info.led_zones.length > 0 || (info.sw_leds?.length ?? 0) > 0));
-  type Section = "buttons" | "dpi" | "lighting";
+  type Section = "buttons" | "dpi" | "lighting" | "memory";
   // One thing at a time beside the mouse.
-  let section = $state<Section>(untrack(() => (["dpi", "lighting"].includes(initialTab ?? "") ? (initialTab as Section) : "buttons")));
-  const SECTIONS: { id: Section; icon: "mouse" | "dpi" | "light"; label: string }[] = [
+  let section = $state<Section>(untrack(() => (["dpi", "lighting", "memory"].includes(initialTab ?? "") ? (initialTab as Section) : "buttons")));
+  const SECTIONS: { id: Section; icon: "mouse" | "dpi" | "light" | "memory"; label: string }[] = [
     { id: "buttons", icon: "mouse", get label() { return t("mouse.section.buttons"); } },
     { id: "dpi", icon: "dpi", get label() { return t("mouse.perf.dpi"); } },
     { id: "lighting", icon: "light", get label() { return t("mouse.page.lighting"); } },
+    { id: "memory", icon: "memory", get label() { return t("mouse.section.memory"); } },
   ];
   const sections = $derived(SECTIONS.filter((s) => s.id !== "lighting" || hasLights));
   const at = $derived(sections.some((s) => s.id === section) ? section : "dpi");
@@ -282,6 +284,8 @@
     message = null;
   }
 
+  const isUnsaved = (n: number) => (n === selected ? dirty : !!drafts[n]);
+
   function save() {
     guarded(t("mouse.page.saveToMouse"), saveNow);
   }
@@ -401,35 +405,8 @@
   </div>
   {#if info && mouse}
     {#if draft}
-      {@const current = mouse.profiles.find((p) => p.number === selected)!}
-      <MouseProfiles {deviceKey} profiles={mouse.profiles} active={mouse.active_profile} {selected} unsaved={(n) => (n === selected ? dirty : !!drafts[n])}
-        disabled={!!busy} open={initialTab === "profile"} onselect={selectProfile} {onapps}
-        onactivate={editable ? () => activate(selected) : undefined}>
-        <input type="text" aria-label={t("mouse.page.nameAria", { n: selected })} title={t("mouse.page.nameNote")}
-          placeholder={t("mouse.page.nameAria", { n: selected })} maxlength={MAX_PROFILE_NAME_LENGTH} value={selectedCustomName} disabled={!!busy}
-          oninput={(e) => setProfileName(deviceKey, selected, (e.target as HTMLInputElement).value)} />
-        <label class="row enabled" title={t("mouse.page.enabledTitle")}>
-          <input type="checkbox" checked={current.enabled} disabled={!!busy || !writable || !info.verified || info.experimental || overBluetooth}
-            title={!info.verified ? t("mouse.page.needsFormat") : info.experimental || overBluetooth ? t("mouse.page.needsCable") : undefined}
-            onchange={(e) => toggleEnabled(selected, e.target as HTMLInputElement)} />
-          {t("mouse.page.enabled")}
-        </label>
-        <More>
-          <ConfirmButton class="danger" disabled={!!busy || !writable} onconfirm={factory} confirmLabel={t("mouse.page.resetConfirm")}>
-            {t("mouse.page.factorySettings")}
-          </ConfirmButton>
-          {#if radioConfirmed}
-            <ExperimentalNotice lead={t("mouse.page.okLead")} summary={t("mouse.page.radioOk.summary")}>
-              {#snippet actions()}<TestReport mouse={info} compact />{/snippet}
-              <b>{t("mouse.page.radioOk.title")}</b> {t("mouse.page.radioOk.body", { model: info.model })}
-            </ExperimentalNotice>
-          {/if}
-          <p class="muted small">
-            {t("mouse.page.firmware", { versions: info.firmware.map((f) => `${f.name} ${f.version}`).join(", ") })}
-            {#if info.receiver}{t("mouse.page.throughReceiver", { receiver: receiverName(info.link?.receiver_id) })}{:else if overBluetooth}{t("mouse.page.overBluetooth")}{/if}
-          </p>
-        </More>
-      </MouseProfiles>
+      <MouseProfiles {deviceKey} profiles={mouse.profiles} active={mouse.active_profile} {selected} unsaved={isUnsaved}
+        disabled={!!busy} onselect={selectProfile} {onapps} />
     {/if}
     <div class="telemetry" aria-label={t("mouse.page.liveState")}>
       {#if battery}
@@ -592,6 +569,23 @@
   {@const current = mouse.profiles.find((p) => p.number === selected)!}
   {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 
+    {#snippet about()}
+      <More>
+        <ConfirmButton class="danger" disabled={!!busy || !writable} onconfirm={factory} confirmLabel={t("mouse.page.resetConfirm")}>
+          {t("mouse.page.factorySettings")}: {t("mouse.page.slotN", { n: selected })}
+        </ConfirmButton>
+        {#if radioConfirmed}
+          <ExperimentalNotice lead={t("mouse.page.okLead")} summary={t("mouse.page.radioOk.summary")}>
+            {#snippet actions()}<TestReport mouse={info!} compact />{/snippet}
+            <b>{t("mouse.page.radioOk.title")}</b> {t("mouse.page.radioOk.body", { model: info!.model })}
+          </ExperimentalNotice>
+        {/if}
+        <p class="muted small">
+          {t("mouse.page.firmware", { versions: info!.firmware.map((f) => `${f.name} ${f.version}`).join(", ") })}
+          {#if info!.receiver}{t("mouse.page.throughReceiver", { receiver: receiverName(info!.link?.receiver_id) })}{:else if overBluetooth}{t("mouse.page.overBluetooth")}{/if}
+        </p>
+      </More>
+    {/snippet}
     {#snippet dpi()}
       {#key previewEpoch + ":" + selected}
         <MousePerformance {info} bind:settings={draft!} onpreview={() => (previewing = true)}
@@ -608,7 +602,14 @@
       </section>
     {/snippet}
   <Rail label={t("mouse.section.label")} items={sections} {at} onpick={(id) => (section = id as typeof section)}>
-    {#if at === "dpi"}
+    {#if at === "memory"}
+      <MouseMemory {deviceKey} profiles={mouse.profiles} active={mouse.active_profile} unsaved={isUnsaved} disabled={!!busy}
+        fixed={!info.verified ? t("mouse.page.needsFormat") : info.experimental || overBluetooth ? t("mouse.page.needsCable") : undefined}
+        onedit={(n) => { section = "buttons"; selectProfile(n); }} onactivate={editable ? activate : undefined} onenable={toggleEnabled}>
+        {#snippet picture()}<MouseDrawing productId={info!.product_id} model={info!.model} />{/snippet}
+        {@render about()}
+      </MouseMemory>
+    {:else if at === "dpi"}
       <fieldset class="plain" disabled={!editable}>{@render dpi()}</fieldset>
     {:else}
     <MouseButtons {info} bind:settings={draft} profiles={mouse.profiles} profileNumber={selected}
@@ -656,12 +657,6 @@
 
   .tight {
     gap: 4px;
-  }
-
-  .enabled {
-    gap: 6px;
-    font-size: 13px;
-    color: var(--muted);
   }
 
   .notice {

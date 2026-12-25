@@ -1,6 +1,7 @@
 <script lang="ts">
-  // What the mouse page shows: the apps the user gave a profile, then the profiles of the mouse by themselves.
-  import { onMount, type Snippet } from "svelte";
+  // The profiles, as G HUB lists them: the desktop's, then one for each app the user added. The slots of the
+  // mouse's memory that hold them are another thing, with their own section (MouseMemory.svelte).
+  import { onMount } from "svelte";
   import { api, type AppRule, type MouseProfile } from "../lib/api";
   import { t } from "../lib/i18n/index.svelte";
   import { profileName } from "../lib/profileNames.svelte";
@@ -9,45 +10,51 @@
   interface Props {
     deviceKey: string;
     profiles: MouseProfile[];
-    /** The one the mouse uses now. */
+    /** The slot the mouse uses now. */
     active: number;
+    /** The slot being edited. */
     selected: number;
-    /** The profiles with changes not saved yet. */
+    /** The slots with changes not saved yet. */
     unsaved: (n: number) => boolean;
     disabled: boolean;
-    open?: boolean;
     onselect: (n: number) => void;
-    /** Makes the selected profile the one the mouse uses, when it can. */
-    onactivate?: () => void;
     /** Opens the page where apps get a profile. */
     onapps?: () => void;
-    /** The settings of the selected profile. */
-    children: Snippet;
   }
 
-  let { deviceKey, profiles, active, selected, unsaved, disabled, open = false, onselect, onactivate, onapps, children }: Props = $props();
-  // svelte-ignore state_referenced_locally
-  let opened = $state(open);
-  // svelte-ignore state_referenced_locally
-  let editing = $state(open);
+  let { deviceKey, profiles, active, selected, unsaved, disabled, onselect, onapps }: Props = $props();
+  let opened = $state(false);
   let root = $state<HTMLElement>();
   /** Null where PeriHub cannot see which app is in front. */
   let apps = $state<AppRule[] | null>(null);
+  let other = $state<number | null>(null);
   let icons = $state<Record<string, string>>({});
-  /** The app the profile on screen was opened from. */
-  let from = $state<AppRule | null>(null);
-  const app = $derived(from?.mouse_profile === selected ? from : null);
+  /** The app picked in the list: another one may use the same slot. */
+  let picked = $state<AppRule | null>(null);
+
+  const has = (n: number | null | undefined) => profiles.some((p) => p.number === n);
+  const desktop = $derived(has(other) ? other! : has(active) ? active : profiles[0].number);
+  const app = $derived(
+    picked?.mouse_profile === selected ? picked : selected === desktop ? null : (apps?.find((r) => r.mouse_profile === selected) ?? null),
+  );
+  const slot = (n: number) => t("mouse.page.slotN", { n });
+  const title = $derived(
+    app ? app.name || app.app : selected === desktop ? t("settings.appProfiles.outside") : profileName(deviceKey, selected) || slot(selected),
+  );
 
   onMount(() => {
     api.profiles?.()?.then((i) => {
       if (i.support.kind !== "supported") return;
-      apps = i.profiles.rules.filter((r) => r.mouse_profile && profiles.some((p) => p.number === r.mouse_profile));
+      other = i.profiles.other_mouse_profile ?? null;
+      apps = i.profiles.rules.filter((r) => has(r.mouse_profile));
       if (apps.length) api.appIcons(apps.map((r) => r.app)).then((found) => (icons = found), () => {});
     }, () => {});
   });
-  const title = (n: number) => profileName(deviceKey, n) || t("mouse.page.profileN", { n });
+
   function pick(n: number, rule: AppRule | null) {
-    from = rule;
+    picked = rule;
+    opened = false;
+    root?.querySelector("button")?.focus();
     onselect(n);
   }
 
@@ -63,47 +70,27 @@
 
 <svelte:window onkeydown={close} onpointerdown={close} />
 
-{#snippet picture(rule: AppRule)}
-  {#if icons[rule.app]}<img src={icons[rule.app]} alt="" />{:else}<span class="number"></span>{/if}
+{#snippet picture(rule: AppRule | null)}
+  {#if rule && icons[rule.app]}<img src={icons[rule.app]} alt="" />{:else}<span class="blank"><Icon name="profiles" size={16} /></span>{/if}
+{/snippet}
+
+{#snippet row(name: string, n: number, rule: AppRule | null)}
+  <button class="item" aria-pressed={selected === n && app === rule} title={slot(n)} {disabled} onclick={() => pick(n, rule)}>
+    {@render picture(rule)}<span class="name">{name}</span>{#if unsaved(n)}<i title={t("mouse.page.unsaved")}></i>{/if}
+  </button>
 {/snippet}
 
 <div class="picker" bind:this={root}>
-  <button class="toggle" aria-expanded={opened} aria-label="{t('mouse.page.profilesLabel')}: {app ? app.name || app.app : title(selected)}" onclick={() => (opened = !opened)}>
-    {#if app}{@render picture(app)}{:else}<span class="number">{selected}</span>{/if}
-    <span class="name">{app ? app.name || app.app : title(selected)}</span>{#if unsaved(selected)}<i></i>{/if}<Icon name="down" size={16} />
+  <button class="toggle" aria-expanded={opened} aria-label="{t('mouse.page.profilesLabel')}: {title}" onclick={() => (opened = !opened)}>
+    {@render picture(app)}<span class="name">{title}</span>{#if unsaved(selected)}<i></i>{/if}<Icon name="down" size={16} />
   </button>
   {#if opened}
     <div class="pop">
-      {#if apps && (apps.length || onapps)}
-        <div class="list" role="group" aria-label={t("mouse.page.appsLabel")}>
-          <h3>{t("mouse.page.appsLabel")}</h3>
-          {#each apps as rule (rule.app)}
-            <button class="slot" aria-pressed={app === rule} {disabled} onclick={() => pick(rule.mouse_profile!, rule)}>
-              {@render picture(rule)}<span class="name">{rule.name || rule.app}</span><span class="to">{title(rule.mouse_profile!)}</span>
-            </button>
-          {/each}
-          {#if onapps}<button class="slot add" onclick={onapps}><span class="number">+</span>{t("settings.appProfiles.addApp")}</button>{/if}
-        </div>
-      {/if}
       <div class="list" role="group" aria-label={t("mouse.page.profilesLabel")}>
-        <h3>{t("mouse.page.profilesLabel")}</h3>
-        {#each profiles as p (p.number)}
-          {@const on = p.number === selected}
-          {@const said = [title(p.number), p.number === active && t("mouse.page.onMouse"), unsaved(p.number) && t("mouse.page.unsaved")].filter(Boolean).join(", ")}
-          <div class="entry">
-            <button class="slot" class:off={!p.enabled} aria-pressed={on && !app} aria-label={said} title={said} {disabled} onclick={() => pick(p.number, null)}>
-              <span class="number">{p.number}</span><span class="name">{title(p.number)}</span>
-              {#if unsaved(p.number)}<i></i>{/if}
-              {#if p.number === active}<span class="now">{t("mouse.page.onMouse")}</span>{/if}
-            </button>
-            {#if on}
-              {#if p.number !== active}<button class="tiny" disabled={disabled || !p.enabled || !onactivate} onclick={onactivate}>{t("mouse.page.makeActive")}</button>{/if}
-              <button class="ghost" aria-expanded={editing} aria-label={t("mouse.action.edit")} title={t("mouse.action.edit")} onclick={() => (editing = !editing)}><Icon name="edit" size={16} /></button>
-            {/if}
-          </div>
-          {#if on && editing}<div class="edit">{@render children()}</div>{/if}
-        {/each}
+        {@render row(t("settings.appProfiles.outside"), desktop, null)}
+        {#each apps ?? [] as rule (rule.app)}{@render row(rule.name || rule.app, rule.mouse_profile!, rule)}{/each}
       </div>
+      {#if apps && onapps}<button class="manage" onclick={onapps}>{t("mouse.page.manageProfiles")}</button>{/if}
     </div>
   {/if}
 </div>
@@ -113,23 +100,14 @@
   .toggle { display: flex; align-items: center; gap: 10px; width: 270px; padding: 9px 12px; font-weight: 600; text-align: left; background: var(--panel); border-color: transparent; }
   .toggle[aria-expanded="true"] { border-color: var(--line-hover); }
   .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  img, .number { flex: none; width: 22px; height: 22px; border-radius: 5px; object-fit: contain; }
-  .number { display: grid; place-items: center; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--panel-3); }
+  img, .blank { flex: none; width: 22px; height: 22px; border-radius: 5px; object-fit: contain; }
+  .blank { display: grid; place-items: center; color: var(--muted); background: var(--panel-3); }
   i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
 
-  .pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column; width: 320px; max-height: calc(100vh - 190px); overflow-y: auto; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--shadow-modal); }
-  .list { display: flex; flex-direction: column; padding: 10px 8px; }
-  .list + .list { border-top: 1px solid var(--line); }
-  h3 { padding: 2px 8px 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
-  .entry { display: flex; align-items: center; gap: 6px; }
-  .slot { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 8px; font-weight: 500; text-align: left; background: transparent; border-color: transparent; }
-  .slot:hover:not(:disabled) { background: var(--panel-2); }
-  .slot[aria-pressed="true"] { color: var(--accent-2); background: var(--selection); }
-  .add { color: var(--muted); }
-  .off .name { opacity: .55; }
-  .to { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; color: var(--muted); }
-  .now { flex: none; font-size: 12px; color: var(--ok); }
-  .entry .ghost { display: flex; padding: 8px; }
-  .edit { display: flex; flex-direction: column; gap: 12px; padding: 8px 8px 14px; }
-  .edit :global(input[type="text"]) { width: 100%; }
+  .pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column; width: 100%; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--shadow-modal); }
+  .list { display: flex; flex-direction: column; gap: 2px; padding: 6px; max-height: min(360px, calc(100vh - 260px)); overflow-y: auto; scrollbar-width: thin; }
+  .item { display: flex; flex: none; align-items: center; gap: 12px; padding: 9px 8px; font-weight: 500; text-align: left; background: transparent; border-color: transparent; }
+  .item:hover:not(:disabled) { background: var(--panel-2); }
+  .item[aria-pressed="true"] { color: var(--accent-2); background: var(--selection); }
+  .manage { padding: 13px; font-size: 13px; background: transparent; border: 0 solid var(--line); border-top-width: 1px; border-radius: 0 0 12px 12px; }
 </style>
