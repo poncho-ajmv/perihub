@@ -281,9 +281,14 @@ fn merge(found: &mut Vec<InstalledGame>, mut games: Vec<String>, mut programs: V
     }
 }
 
-/// The programs of a folder the user chose, by name: those straight in it, and the main one of each folder inside.
+/// The programs of a folder the user chose, by name: those straight in it, and the main one of each folder inside. Of
+/// a program chosen by its file, that one.
 #[cfg(any(windows, test))]
 fn in_folder(folder: &std::path::Path) -> Vec<(String, String)> {
+    if folder.is_file() {
+        let path = folder.to_string_lossy().into_owned();
+        return vec![(chosen(&path).name, path)];
+    }
     let mut found = Vec::new();
     // shortcut: at most 1000 entries, so that a whole drive does not take minutes; raise it if a library is bigger.
     for e in std::fs::read_dir(folder).into_iter().flatten().flatten().take(1000) {
@@ -551,6 +556,8 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, vec![0; size]).unwrap();
         }
+        let one = in_folder(&root.join("Loose.exe"));
+        assert_eq!((one.len(), one[0].0.as_str()), (1, "Loose"));
         let mut found = in_folder(&root);
         std::fs::remove_dir_all(&root).unwrap();
         found.sort();

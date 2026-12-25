@@ -1601,9 +1601,11 @@ export const api = {
   profiles: () => invoke<ProfilesInfo>("profiles_get"),
   setProfiles: (profiles: AppProfiles) =>
     invoke<void>("profiles_set", { profiles }),
-  /** The games and, on Windows, the other programs installed here and those in these folders (reads files and the
-   * registry only). */
+  /** The games and, on Windows, the other programs installed here and those in these folders, or files (reads
+   * files and the registry only). */
   installedApps: (folders: string[]) => invoke<InstalledGame[]>("apps_installed", { folders }),
+  /** Windows: the name and file of programs seen in focus; one never seen is left out. */
+  appsSeen: (apps: string[]) => invoke<InstalledGame[]>("apps_seen", { apps }),
   /** Asks for a folder to look for programs in; null if nothing was chosen. */
   chooseFolder: () => invoke<string | null>("app_choose_folder"),
   /** Windows: asks for a program's file; null if nothing was chosen. */

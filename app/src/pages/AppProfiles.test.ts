@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
   installedApps: vi.fn(),
   chooseApp: vi.fn(),
   chooseFolder: vi.fn(),
+  appsSeen: vi.fn(),
   appIcons: vi.fn(),
   onFocus: vi.fn(),
 }));
@@ -45,6 +46,7 @@ beforeEach(() => {
   api.setProfiles.mockResolvedValue(undefined);
   api.appIcons.mockResolvedValue({});
   api.installedApps.mockResolvedValue([]);
+  api.appsSeen.mockResolvedValue([]);
 });
 
 afterEach(cleanup);
@@ -126,7 +128,7 @@ describe("App profiles", () => {
   const mouse = { model: "G502", verified: true, bluetooth: null, product_id: 0xc098, onboard: { profile_count: 3 } } as unknown as DeviceStatus["mouse"];
   const button = (name: RegExp | string) => screen.getByRole("button", { name });
   const open = (name: RegExp | string) => fireEvent.click(button(name));
-  /** Chooses in the panel. */
+  /** Chooses in the dialog. */
   const pick = (profile: string) => fireEvent.click(screen.getByRole("radio", { name: profile }));
 
   it("lists what is installed by kind and gives a profile in one step, saved once even on leaving", async () => {
@@ -164,11 +166,14 @@ describe("App profiles", () => {
     await flush();
     await open(/^Office 1/);
     await open("Word");
-    await fireEvent.change(screen.getByLabelText("Category: Word"), { target: { value: "other" } });
+    await fireEvent.change(screen.getByRole("combobox", { name: "Category" }), { target: { value: "other" } });
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "My Word" } });
+    await open("Done");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Office 1/ })).toBeNull();
     await open(/^Other 1/);
-    await fireEvent.click(screen.getAllByRole("button", { name: "Take Word off the list" })[0]);
-    expect(screen.queryByText("Word")).toBeNull();
+    await open("Take My Word off the list");
+    expect(screen.queryByText("My Word")).toBeNull();
     first.unmount();
 
     // The same after a restart, and it can all be brought back.
@@ -176,10 +181,52 @@ describe("App profiles", () => {
     render(AppProfiles, { status: { ...status, mouse } });
     await flush();
     await open(/^Taken off the list 1/);
-    await open("Show again: Word");
+    await open("Show again: My Word");
     await open(/^Other 1/);
-    expect(screen.getByText("Word")).toBeTruthy();
+    expect(screen.getByText("My Word")).toBeTruthy();
     expect(api.setProfiles).not.toHaveBeenCalled();
+  });
+
+  it("adds a chosen program to the list, and changes the program of one without a profile", async () => {
+    const tool = { ...game, name: "tool", app: "tool.exe", kind: "other", exe: "D:\\tool.exe" };
+    api.profiles.mockResolvedValue(windows());
+    api.installedApps.mockImplementation(async (paths: string[]) => (paths.includes(tool.exe) ? [tool, word] : [word]));
+    api.chooseApp.mockResolvedValueOnce(tool).mockResolvedValueOnce({ ...tool, app: "new.exe", exe: "E:\\new.exe" });
+    const first = render(AppProfiles, { status: { ...status, mouse } });
+    await flush();
+    await open("Add an app");
+    await open("Choose the program…");
+    await flush();
+    expect(screen.getByRole("dialog").textContent).toContain("D:\\tool.exe");
+    await open("Change…");
+    await flush();
+    expect(screen.getByRole("dialog").textContent).toContain("E:\\new.exe");
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.setProfiles).not.toHaveBeenCalled();
+    first.unmount();
+
+    // Both are remembered, and a profile is for the new program.
+    reloadAppList();
+    const again = render(AppProfiles, { status: { ...status, mouse } });
+    await flush();
+    await open(/^Other 1/);
+    await open("tool");
+    await pick("Slot 2");
+    again.unmount();
+    expect(api.setProfiles.mock.calls.at(-1)![0].rules[0]).toMatchObject({ app: "new.exe", name: "tool", path: "E:\\new.exe", mouse_profile: 2 });
+  });
+
+  it("offers the programs used lately by their name, never PeriHub itself", async () => {
+    api.profiles.mockResolvedValue(windows({ recent: ["perihub prueba.exe", "snippingtool.exe", "winword.exe"] }));
+    api.installedApps.mockResolvedValue([word]);
+    api.appsSeen.mockResolvedValue([{ ...game, name: "SnippingTool", app: "SnippingTool.exe", kind: "other", exe: "C:\\SnippingTool.exe" }]);
+    render(AppProfiles, { status: { ...status, mouse } });
+    await flush();
+    await flush();
+    await open("Add an app");
+    const recent = screen.getByRole("group", { name: "Used recently" });
+    expect([...recent.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["SSnippingTool"]);
   });
 
   it("looks in the folders the user chose, remembers them and stops when told", async () => {
@@ -223,7 +270,7 @@ describe("App profiles", () => {
   });
 
   it("starts afresh when the saved list cannot be read", async () => {
-    for (const saved of ["{", "null", '{"folders":"C:","open":{"game":true},"hidden":[1],"kinds":{"marvel.exe":"music"}}']) {
+    for (const saved of ["{", "null", '{"folders":"C:","programs":{},"edits":{"SteamMarvel.exeMarvel Rivals":"no","x":{"name":3}},"open":{"game":true},"hidden":[1],"kinds":{"marvel.exe":"music"}}']) {
       localStorage.setItem("perihub.appList", saved);
       reloadAppList();
       api.profiles.mockResolvedValue(windows());
@@ -260,10 +307,9 @@ describe("App profiles", () => {
     await flush();
     await open("Add an app");
     await open("tool.exe");
-    await fireEvent.click(screen.getByText("Edit tool.exe"));
     expect((screen.getByLabelText("Program") as HTMLInputElement).value).toBe("tool.exe");
     api.chooseApp.mockResolvedValueOnce(null).mockResolvedValueOnce(rivals);
-    const choose = screen.getByRole("button", { name: "Choose the program…" });
+    const choose = button("Change…");
     await fireEvent.click(choose);
     await flush();
     expect((screen.getByLabelText("Program") as HTMLInputElement).value).toBe("tool.exe");
@@ -271,9 +317,10 @@ describe("App profiles", () => {
     await flush();
     expect((screen.getByLabelText("Program") as HTMLInputElement).value).toBe("Marvel.exe");
     await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "My tool" } });
-    await fireEvent.change(screen.getByLabelText(/^Category: /), { target: { value: "design" } });
+    await fireEvent.change(screen.getByRole("combobox", { name: "Category" }), { target: { value: "design" } });
     // Another program is not the file and folder chosen before.
-    await fireEvent.input(screen.getByLabelText("Program"), { target: { value: "mine.exe" } });
+    await fireEvent.change(screen.getByLabelText("Program"), { target: { value: "mine.exe" } });
+    await open("Done");
     await open(/^Desktop/);
     await pick("Slot 1");
     page.unmount();
@@ -316,6 +363,7 @@ describe("App profiles", () => {
     render(AppProfiles, { status: { ...status, mouse: g502 } });
     await flush();
 
+    await open(/^game.exe/);
     const slot = (name: string) => screen.getByRole("radio", { name }) as HTMLInputElement;
     expect(slot("Slot 3").disabled).toBe(false);
     expect(slot("Slot 4 (disabled on mouse)").disabled).toBe(true);

@@ -940,6 +940,21 @@ pub async fn app_choose() -> CmdResult<Option<perihub_core::games::InstalledGame
     Ok(None)
 }
 
+/// What is known of programs seen in focus, by their file name; those never seen are left out.
+#[tauri::command]
+pub fn apps_seen(apps: Vec<String>) -> Vec<perihub_core::games::InstalledGame> {
+    #[cfg(windows)]
+    return apps
+        .iter()
+        .filter_map(|app| Some(perihub_core::apps::chosen(&perihub_core::app_icons::path_of(app)?.to_string_lossy())))
+        .collect();
+    #[cfg(not(windows))]
+    {
+        let _ = apps;
+        Vec::new()
+    }
+}
+
 /// The icons of these apps, for the rules of App profiles; an app without one is left out.
 #[tauri::command]
 pub async fn app_icons(apps: Vec<String>) -> CmdResult<std::collections::HashMap<String, String>> {
@@ -1306,6 +1321,7 @@ mod tests {
         "apps_installed",
         "app_choose",
         "app_choose_folder",
+        "apps_seen",
         "app_icons",
     ];
 
