@@ -403,21 +403,17 @@
     {#if draft}
       {@const current = mouse.profiles.find((p) => p.number === selected)!}
       <MouseProfiles {deviceKey} profiles={mouse.profiles} active={mouse.active_profile} {selected} unsaved={(n) => (n === selected ? dirty : !!drafts[n])}
-        disabled={!!busy} open={initialTab === "profile"} onselect={selectProfile} onmanage={onapps}>
+        disabled={!!busy} open={initialTab === "profile"} onselect={selectProfile} {onapps}
+        onactivate={editable ? () => activate(selected) : undefined}>
         <input type="text" aria-label={t("mouse.page.nameAria", { n: selected })} title={t("mouse.page.nameNote")}
           placeholder={t("mouse.page.nameAria", { n: selected })} maxlength={MAX_PROFILE_NAME_LENGTH} value={selectedCustomName} disabled={!!busy}
           oninput={(e) => setProfileName(deviceKey, selected, (e.target as HTMLInputElement).value)} />
-        <div class="row">
-          <label class="row enabled grow" title={t("mouse.page.enabledTitle")}>
-            <input type="checkbox" checked={current.enabled} disabled={!!busy || !writable || !info.verified || info.experimental || overBluetooth}
-              title={!info.verified ? t("mouse.page.needsFormat") : info.experimental || overBluetooth ? t("mouse.page.needsCable") : undefined}
-              onchange={(e) => toggleEnabled(selected, e.target as HTMLInputElement)} />
-            {t("mouse.page.enabled")}
-          </label>
-          {#if selected !== mouse.active_profile}
-            <button disabled={!!busy || !current.enabled || !editable} onclick={() => activate(selected)}>{t("mouse.page.makeActive")}</button>
-          {/if}
-        </div>
+        <label class="row enabled" title={t("mouse.page.enabledTitle")}>
+          <input type="checkbox" checked={current.enabled} disabled={!!busy || !writable || !info.verified || info.experimental || overBluetooth}
+            title={!info.verified ? t("mouse.page.needsFormat") : info.experimental || overBluetooth ? t("mouse.page.needsCable") : undefined}
+            onchange={(e) => toggleEnabled(selected, e.target as HTMLInputElement)} />
+          {t("mouse.page.enabled")}
+        </label>
         <More>
           <ConfirmButton class="danger" disabled={!!busy || !writable} onconfirm={factory} confirmLabel={t("mouse.page.resetConfirm")}>
             {t("mouse.page.factorySettings")}

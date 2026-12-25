@@ -65,17 +65,17 @@
     action: { type: "key", modifiers: action.type === "key" && !soft ? action.modifiers : 0, key: u } });
   const keyGroups = $derived([0, 1, 2, 3, 4, 5, 6].map((g) => keys.filter((k) => keyGroup(k.usage) === g).map((k) => keyChoice(k.usage))).filter((g) => g.length));
 
-  type Tab = "command" | "key" | "macro" | "mouse";
+  type Tab = "command" | "key" | "macro" | "system";
   const TABS: { id: Tab; label: string }[] = [
     { id: "command", get label() { return t("mouse.action.commands"); } },
     { id: "key", get label() { return t("mouse.assign.keys"); } },
     { id: "macro", get label() { return t("mouse.assign.macros"); } },
-    { id: "mouse", get label() { return t("mouse.assign.mouse"); } },
+    { id: "system", get label() { return t("mouse.assign.system"); } },
   ];
   /** The tab with the button's own function, until another is opened. Opening one changes nothing. */
   let opened = $state<Tab | null>(null);
   const tab = $derived<Tab>(
-    opened ?? (soft || action.type === "macro" ? "macro" : action.type === "mouse" || action.type === "special" ? "mouse"
+    opened ?? (soft || action.type === "macro" ? "macro" : ["mouse", "special", "consumer"].includes(action.type) || (action.type === "key" && commandOf(action.modifiers, action.key)?.window) ? "system"
       : action.type === "key" && !commandOf(action.modifiers, action.key) ? "key" : "command"),
   );
 
@@ -191,11 +191,6 @@
   {#if found.length}{@render choices(found)}{:else}<p class="muted small">{t("mouse.assign.none")}</p>{/if}
 {:else if tab === "command"}
   {@render group(t("mouse.assign.editing"), commands.filter((c) => !c.window))}
-  {@render group(t("mouse.assign.windows"), commands.filter((c) => c.window))}
-  {@render group(t("mouse.action.media"), media)}
-  {#if action.type === "consumer" && !CONSUMER_KEYS.some((c) => c.usage === action.usage)}
-    <span class="muted small">{t("mouse.action.code", { code: action.usage.toString(16) })}</span>
-  {/if}
 {:else if tab === "key"}
   <button class="capture" class:on={capturing} aria-pressed={capturing} onclick={() => { held = 0; capturing = !capturing; }}
     onkeydown={onkey} onkeyup={onkey} onblur={() => (capturing = false)}>
@@ -233,6 +228,11 @@
 {:else}
   {@render group(t("mouse.g300.fn.mouse"), clicks)}
   {@render group(t("mouse.action.special"), functions)}
+  {@render group(t("mouse.assign.windows"), commands.filter((c) => c.window))}
+  {@render group(t("mouse.action.media"), media)}
+  {#if action.type === "consumer" && !CONSUMER_KEYS.some((c) => c.usage === action.usage)}
+    <span class="muted small">{t("mouse.action.code", { code: action.usage.toString(16) })}</span>
+  {/if}
 {/if}
 
 {#if softError}<div class="notice error" role="alert">{softError}</div>{/if}

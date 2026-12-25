@@ -1,7 +1,7 @@
 // How the user arranges the list of installed apps on App profiles: which categories are open, the apps taken off
 // the list and those moved to another category. Only a matter of the page, so it stays in its local storage.
 
-import type { AppKind, InstalledGame } from "./api";
+import type { AppKind } from "./api";
 
 const STORAGE_KEY = "perihub.appList";
 const KINDS: unknown[] = ["game", "office", "design", "code", "internet", "other"] satisfies AppKind[];
@@ -41,6 +41,3 @@ export function saveAppList(): void {
 export function reloadAppList(): void {
   Object.assign(appList, load());
 }
-
-/** What a rule keeps of an installed app. */
-export const ruleFor = (a: InstalledGame) => ({ app: a.app, name: a.name, kind: a.kind, path: a.exe ?? undefined, folder: a.folder ?? undefined });

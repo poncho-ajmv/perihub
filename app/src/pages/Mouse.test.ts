@@ -23,8 +23,6 @@ const api = vi.hoisted(() => ({
   keyCatalog: vi.fn(),
   softMacros: vi.fn(),
   profiles: vi.fn(),
-  setProfiles: vi.fn(),
-  installedApps: vi.fn(),
   appIcons: vi.fn(),
 }));
 
@@ -104,7 +102,10 @@ async function open(mouse = info, initialTab: string | undefined = "dpi") {
 
 const showSection = (name: string) => fireEvent.click(within(screen.getByRole("navigation", { name: "Mouse settings" })).getByRole("button", { name }));
 /** The profiles are in a list at the top, closed until its button is clicked. */
-const openProfiles = () => fireEvent.click(screen.getByRole("button", { name: /^Profiles:/ }));
+const openProfiles = async () => {
+  await fireEvent.click(screen.getByRole("button", { name: /^Profiles:/ }));
+  await fireEvent.click(within(screen.getByRole("group", { name: "Profiles" })).getByRole("button", { name: "Edit…" }));
+};
 
 function firstLevel() {
   return screen.getAllByRole("spinbutton")[0] as HTMLInputElement;
@@ -468,25 +469,24 @@ describe("unsaved changes", () => {
   });
 });
 
-describe("the games of a profile", () => {
-  const game = { name: "Marvel Rivals", launcher: "Steam", app: "marvel.exe", certain: true, note: null, kind: "game", exe: null, folder: null };
-  const rules = () => api.setProfiles.mock.calls.at(-1)![0];
-
-  it("names the profile after the game added to it, turns the switching on, and forgets the game when it is taken away", async () => {
-    api.profiles.mockResolvedValue({ support: { kind: "supported", desktop: "Windows" }, focused: null, recent: [], presets: [], profiles: { enabled: false, rules: [] } });
-    api.installedApps.mockResolvedValue([game]);
+describe("the apps with a profile", () => {
+  it("shows only those the user gave one, apart from the profiles, and opens the profile of the one clicked", async () => {
+    const rule = { lighting: null, name: "Marvel Rivals", app: "marvel.exe", mouse_profile: 2 };
+    api.profiles.mockResolvedValue({ support: { kind: "supported", desktop: "Windows" }, focused: null, recent: ["other.exe"], presets: [],
+      profiles: { enabled: true, rules: [rule, { lighting: "Work", name: "Code", app: "code.exe", mouse_profile: null }] } });
     api.appIcons.mockResolvedValue({});
-    api.setProfiles.mockResolvedValue(undefined);
-    await open();
+    const onapps = vi.fn();
+    render(Mouse, { props: { info, error: null, asleep: null, onapps } });
+    await wait(0);
     await openProfiles();
+    const apps = screen.getByRole("group", { name: "Apps" });
+    expect(within(apps).getAllByRole("button").map((b) => b.textContent!.trim())).toEqual(["Marvel RivalsProfile 2", "+Add an app"]);
+    await fireEvent.click(within(apps).getByRole("button", { name: /Marvel Rivals/ }));
     await wait(0);
-    await fireEvent.change(screen.getByRole("combobox", { name: "Add an app" }), { target: { value: "marvel.exe" } });
-    await wait(0);
-    expect(rules()).toEqual({ enabled: true, rules: [expect.objectContaining({ app: "marvel.exe", name: "Marvel Rivals", mouse_profile: 1 })] });
     expect(screen.getByRole("button", { name: "Profiles: Marvel Rivals" })).toBeTruthy();
-    await fireEvent.click(screen.getByRole("button", { name: "Remove: Marvel Rivals" }));
-    await wait(0);
-    expect(rules().rules).toEqual([]);
+    expect(api.setActiveProfile).not.toHaveBeenCalled();
+    await fireEvent.click(within(apps).getByRole("button", { name: /Add an app/ }));
+    expect(onapps).toHaveBeenCalledOnce();
     api.profiles.mockReset();
   });
 });
