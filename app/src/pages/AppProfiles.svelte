@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import Icon from "../components/Icon.svelte";
+  import { appList, saveAppList } from "../lib/appList.svelte";
   import { copyText } from "../lib/clipboard";
   import { api, debounce, errorText, type AppKind, type AppProfiles, type AppRule, type DeviceStatus, type InstalledGame, type ProfilesInfo } from "../lib/api";
   import { t } from "../lib/i18n/index.svelte";
@@ -19,7 +20,9 @@
   let setupMessage = $state<string | null>(null);
   let copied = $state(false);
   /** What is installed here; null while it is being looked for. */
-  let apps = $state<InstalledGame[] | null>(null);
+  let found = $state<InstalledGame[] | null>(null);
+  /** The same, each in the category the user moved it to. */
+  const apps = $derived(found?.map((a) => ({ ...a, kind: appList.kinds[a.app.toLowerCase()] ?? a.kind })));
   let icons = $state<Record<string, string>>({});
   let kind = $state<AppKind | "all">("all");
   let search = $state("");
@@ -60,10 +63,10 @@
       focused = i.focused;
       if (i.support.kind !== "supported") return;
       loadIcons([...i.profiles.rules.map((r) => r.app), ...i.recent.slice(0, 2)]);
-      api.installedApps().then((found) => {
-        apps = found.filter((a) => !SELF.includes(a.app.toLowerCase()));
-        loadIcons(apps.map((a) => a.app));
-      }, () => (apps = []));
+      api.installedApps().then((all) => {
+        found = all.filter((a) => !SELF.includes(a.app.toLowerCase()));
+        loadIcons(found.map((a) => a.app));
+      }, () => (found = []));
     }, (e) => (error = errorText(e)));
   }
 
@@ -136,10 +139,28 @@
   const shownRules = $derived(
     profiles.rules.map((rule, i) => ({ rule, i })).filter(({ rule, i }) => i === editing || shown(nameOf(rule), rule.app, kindOf(rule))),
   );
-  const free = $derived((apps ?? []).filter((a) => ruleOf(a.app) < 0));
-  const shownFree = $derived(
-    free.filter((a) => shown(a.name, a.app, a.kind)).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.name.localeCompare(b.name)),
-  );
+  const withoutRule = $derived((apps ?? []).filter((a) => ruleOf(a.app) < 0).sort((a, b) => a.name.localeCompare(b.name)));
+  const isHidden = (a: InstalledGame) => !!appList.hidden[a.app.toLowerCase()];
+  const free = $derived(withoutRule.filter((a) => !isHidden(a)));
+  const shownFree = $derived(free.filter((a) => shown(a.name, a.app, a.kind)));
+  const shownHidden = $derived(withoutRule.filter((a) => isHidden(a) && shown(a.name, a.app, a.kind)));
+
+  /** Only the games start open. What is searched or filtered is always in view. */
+  const forced = $derived(kind !== "all" || !!search.trim());
+  const isOpen = (group: string) => (forced && group !== "hidden") || (appList.open[group] ?? group === "game");
+  function toggle(group: string) {
+    appList.open[group] = !isOpen(group);
+    saveAppList();
+  }
+  function hide(app: string, hidden: boolean) {
+    if (hidden) appList.hidden[app.toLowerCase()] = true;
+    else delete appList.hidden[app.toLowerCase()];
+    saveAppList();
+  }
+  function move(app: string, to: AppKind) {
+    appList.kinds[app.toLowerCase()] = to;
+    saveAppList();
+  }
   const kinds = $derived(ORDER.filter((k) => free.some((a) => a.kind === k) || profiles.rules.some((r) => kindOf(r) === k)));
   const last = $derived(recentApps[0]);
 
@@ -211,6 +232,18 @@
       <option value={String(n)} disabled={!profileEnabled(n)}>{profileLabel(n)}</option>
     {/each}
   </select>
+{/snippet}
+
+{#snippet kindPicker(chosen: AppKind, name: string, pick: (k: AppKind) => void)}
+  <select class="category" aria-label={`${t("settings.appProfiles.category")}: ${name}`} value={chosen} onchange={(e) => pick(value(e) as AppKind)}>
+    {#each ORDER as k (k)}<option value={k}>{KINDS[k]}</option>{/each}
+  </select>
+{/snippet}
+
+{#snippet groupHead(group: string, label: string, count: number)}
+  <button class="group" aria-expanded={isOpen(group)} disabled={forced && group !== "hidden"} onclick={() => toggle(group)}>
+    <span class="arrow" aria-hidden="true"></span>{label} <span class="muted small">{count}</span>
+  </button>
 {/snippet}
 
 <header class="page-head">
@@ -291,7 +324,7 @@
               <li>
                 <div class="item">
                   {@render picture(rule.app)}
-                  <span class="name"><strong title={rule.app}>{name}</strong><span class="muted small">{KINDS[kindOf(rule)]}</span></span>
+                  <span class="name"><strong title={rule.app}>{name}</strong>{@render kindPicker(kindOf(rule), name, (k) => { rule.kind = k; changed(); })}</span>
                   <div class="controls">
                   {#if info.presets.length || rule.lighting}
                     <select aria-label={`${t("settings.appProfiles.colLighting")}: ${name}`} value={rule.lighting ?? ""} onchange={(e) => { rule.lighting = value(e) || null; changed(); }}>
@@ -311,11 +344,6 @@
                   <div class="edit">
                     <label>{t("settings.appProfiles.name")}
                       <input value={rule.name ?? installed(rule.app)?.name ?? ""} oninput={(e) => { rule.name = value(e); changed(); }} />
-                    </label>
-                    <label>{t("settings.appProfiles.category")}
-                      <select value={kindOf(rule)} onchange={(e) => { rule.kind = value(e) as AppKind; changed(); }}>
-                        {#each ORDER as k (k)}<option value={k}>{KINDS[k]}</option>{/each}
-                      </select>
                     </label>
                     <label>{t("settings.appProfiles.program")}
                       <input list="recent-apps" placeholder={info.support.desktop === "Windows" ? "game.exe" : t("settings.appProfiles.windowClass2")} value={rule.app}
@@ -362,27 +390,53 @@
 
       {#if !apps}
         <p class="loading">{t("settings.appProfiles.looking")}</p>
-      {:else if free.length}
+      {:else if withoutRule.length}
         <section>
           <h2>{t("settings.appProfiles.withoutProfile")} <span class="muted small">{shownFree.length}</span></h2>
-          {#if shownFree.length}
-            <ul class="card list">
-              {#each shownFree as app (app.launcher + app.app + app.name)}
+          {#each ORDER as k (k)}
+            {@const group = shownFree.filter((a) => a.kind === k)}
+            {#if group.length}
+            <div class="card folder">
+            {@render groupHead(k, KINDS[k], group.length)}
+            {#if isOpen(k)}
+            <ul class="list">
+              {#each group as app (app.launcher + app.app + app.name)}
                 {@const n = suggested(app)}
                 <li class="item">
                   {@render picture(app.app)}
-                  <span class="name"><strong title={app.app}>{app.name}</strong><span class="muted small">{[KINDS[app.kind], app.launcher].filter(Boolean).join(" · ")}</span></span>
+                  <span class="name"><strong title={app.app}>{app.name}</strong>{@render kindPicker(app.kind, app.name, (to) => move(app.app, to))}</span>
                   {#if n}<button class="suggest" onclick={() => assign(app.app, n)}>{t("settings.appProfiles.use", { profile: profileLabel(n) })}</button>{/if}
                   {#if mouseProfiles}
                     {@render mousePicker(null, app.name, t("settings.appProfiles.choose"), (n) => assign(app.app, n))}
                   {:else}
                     <button onclick={() => assign(app.app, null)}>{t("settings.appProfiles.addApp")}</button>
                   {/if}
+                  <button class="ghost" aria-label={t("settings.appProfiles.hide", { name: app.name })} title={t("settings.appProfiles.hide", { name: app.name })} onclick={() => hide(app.app, true)}><Icon name="close" /></button>
                 </li>
               {/each}
             </ul>
-          {:else}
+            {/if}
+            </div>
+            {/if}
+          {/each}
+          {#if !shownFree.length}
             <p class="muted small">{t("settings.appProfiles.noMatch")}</p>
+          {/if}
+          {#if shownHidden.length}
+            <div class="card folder">
+              {@render groupHead("hidden", t("settings.appProfiles.hidden"), shownHidden.length)}
+              {#if isOpen("hidden")}
+                <ul class="list">
+                  {#each shownHidden as app (app.launcher + app.app + app.name)}
+                    <li class="item">
+                      {@render picture(app.app)}
+                      <span class="name"><strong title={app.app}>{app.name}</strong></span>
+                      <button aria-label={`${t("settings.appProfiles.show")}: ${app.name}`} onclick={() => hide(app.app, false)}>{t("settings.appProfiles.show")}</button>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </div>
           {/if}
         </section>
       {/if}
@@ -426,6 +480,65 @@
   .item select {
     width: 245px;
     min-width: 0;
+  }
+
+  /* Reads as a line of text until it is pointed at. */
+  .item .category {
+    align-self: flex-start;
+    width: auto;
+    max-width: 100%;
+    margin-left: -6px;
+    padding: 1px 26px 1px 6px;
+    border-color: transparent;
+    background-color: transparent;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .item .category:hover {
+    border-color: var(--line-strong);
+    color: var(--text);
+  }
+
+  .folder {
+    padding: 0;
+  }
+
+  .folder + .folder {
+    margin-top: 10px;
+  }
+
+  .group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 12px 16px;
+    border: none;
+    background: transparent;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  .group:disabled {
+    opacity: 1;
+    cursor: default;
+  }
+
+  .group + .list {
+    border-top: 1px solid var(--line);
+  }
+
+  .arrow {
+    width: 8px;
+    height: 8px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(-45deg);
+  }
+
+  .group[aria-expanded="true"] .arrow {
+    transform: translateY(-2px) rotate(45deg);
   }
 
   .controls {

@@ -18,6 +18,7 @@ vi.mock("../lib/api", async (original) => ({
 
 import type { DeviceStatus, FocusSupport, ProfilesInfo } from "../lib/api";
 import { logitechMouseKey, setProfileName } from "../lib/profileNames.svelte";
+import { reloadAppList } from "../lib/appList.svelte";
 import AppProfiles from "./AppProfiles.svelte";
 
 const status = { keyboard: null, mouse: null } as unknown as DeviceStatus;
@@ -37,6 +38,8 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
+  reloadAppList();
   api.onFocus.mockResolvedValue(() => {});
   api.setProfiles.mockResolvedValue(undefined);
   api.appIcons.mockResolvedValue({});
@@ -147,6 +150,50 @@ describe("App profiles", () => {
     expect(api.setProfiles).toHaveBeenCalledOnce();
   });
 
+  it("keeps what the user folds, takes off the list and moves to another category", async () => {
+    api.profiles.mockResolvedValue(windows());
+    api.installedApps.mockResolvedValue([rivals, word]);
+    const first = render(AppProfiles, { status: { ...status, mouse } });
+    await flush();
+    const group = (name: RegExp) => screen.getByRole("button", { name });
+    // Only the games start open.
+    expect(screen.getByText("Marvel Rivals")).toBeTruthy();
+    expect(screen.queryByText("Word")).toBeNull();
+    await fireEvent.click(group(/^Games 1/));
+    expect(screen.queryByText("Marvel Rivals")).toBeNull();
+    await fireEvent.click(group(/^Office 1/));
+    await fireEvent.change(screen.getByLabelText("Category: Word"), { target: { value: "other" } });
+    expect(screen.queryByRole("button", { name: /^Office 1/ })).toBeNull();
+    await fireEvent.click(group(/^Other 1/));
+    await fireEvent.click(group(/^Take Word off the list/));
+    expect(screen.queryByText("Word")).toBeNull();
+    first.unmount();
+
+    // The same after a restart, and it can all be brought back.
+    reloadAppList();
+    render(AppProfiles, { status: { ...status, mouse } });
+    await flush();
+    expect(screen.queryByText("Marvel Rivals")).toBeNull();
+    await fireEvent.click(group(/^Taken off the list 1/));
+    await fireEvent.click(group(/^Show again: Word/));
+    expect(group(/^Other 1/)).toBeTruthy();
+    expect(screen.getByText("Word")).toBeTruthy();
+    expect(api.setProfiles).not.toHaveBeenCalled();
+  });
+
+  it("starts afresh when the saved list cannot be read", async () => {
+    for (const saved of ["{", "null", '{"open":{"game":"no"},"hidden":[1],"kinds":{"marvel.exe":"music"}}']) {
+      localStorage.setItem("perihub.appList", saved);
+      reloadAppList();
+      api.profiles.mockResolvedValue(windows());
+      api.installedApps.mockResolvedValue([rivals]);
+      const page = render(AppProfiles, { status });
+      await flush();
+      expect(screen.getByText("Marvel Rivals")).toBeTruthy();
+      page.unmount();
+    }
+  });
+
   it("suggests the mouse profile named after the game, and changes nothing by itself", async () => {
     setProfileName(logitechMouseKey(0xc098), 3, "Rivals");
     api.profiles.mockResolvedValue(windows());
@@ -178,7 +225,7 @@ describe("App profiles", () => {
     await flush();
     expect((screen.getByLabelText("Program") as HTMLInputElement).value).toBe("Marvel.exe");
     await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "My tool" } });
-    await fireEvent.change(screen.getByLabelText("Category"), { target: { value: "design" } });
+    await fireEvent.change(screen.getByLabelText(/^Category: /), { target: { value: "design" } });
     // Another program is not the file and folder chosen before.
     await fireEvent.input(screen.getByLabelText("Program"), { target: { value: "mine.exe" } });
     await pick("Mouse profile: Everywhere else", "1");
