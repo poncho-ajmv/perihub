@@ -429,7 +429,7 @@ if (typeof location !== "undefined" && new URLSearchParams(location.search).get(
   } as PeripheralInfo);
   status.qmk = [
     { key: "feed:0001", vendor_id: 0xfeed, product_id: 1, brand: "Keychron", name: "Q1", vial: true, enabled: true, open: true, denied: false },
-    { key: "4653:0001", vendor_id: 0x4653, product_id: 1, brand: "Custom", name: "Lily58", vial: false, enabled: false, open: false, denied: false },
+    { key: "4653:0001", vendor_id: 0x4653, product_id: 1, brand: "SONiX", name: "2.4G Dongle", vial: false, enabled: false, open: false, denied: false },
   ] as typeof status.qmk;
   const none = { min: 0, max: 0, step: 0, list: [] as number[] };
   const device = (slot: number, name: string, kind: number, extra: Record<string, unknown>) => ({

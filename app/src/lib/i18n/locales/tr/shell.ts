@@ -78,8 +78,6 @@ export default {
   "shell.status.tested": "Test edildi",
   "shell.status.testedWireless": "Test edildi · kablosuz",
   "shell.status.experimentalWireless": "Deneysel · kablosuz",
-  "shell.status.found.one": "{count} bulundu",
-  "shell.status.found.other": "{count} bulundu",
   "shell.nav.logitechMouse": "Logitech fare",
   "shell.nav.otherDevice": "Diğer cihaz",
   "shell.nav.tools": "Araçlar",

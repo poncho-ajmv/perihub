@@ -78,7 +78,6 @@ export default {
   "shell.status.tested": "已测试",
   "shell.status.testedWireless": "已测试 · 无线",
   "shell.status.experimentalWireless": "实验性 · 无线",
-  "shell.status.found.other": "找到 {count} 个",
   "shell.nav.logitechMouse": "罗技鼠标",
   "shell.nav.otherDevice": "其他设备",
   "shell.nav.tools": "工具",

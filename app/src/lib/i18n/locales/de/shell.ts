@@ -78,8 +78,6 @@ export default {
   "shell.status.tested": "Getestet",
   "shell.status.testedWireless": "Getestet · kabellos",
   "shell.status.experimentalWireless": "Experimentell · kabellos",
-  "shell.status.found.one": "{count} gefunden",
-  "shell.status.found.other": "{count} gefunden",
   "shell.nav.logitechMouse": "Logitech-Maus",
   "shell.nav.otherDevice": "Anderes Gerät",
   "shell.nav.tools": "Werkzeuge",
