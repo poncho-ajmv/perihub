@@ -40,6 +40,8 @@
   --on-accent: #1a0d05;
   --accent: rgb(var(--accent-rgb));
   --accent-2: rgb(var(--accent-2-rgb));
+  /* One colour for each DPI level, the same whatever the accent. */
+  --dpi-1: #f4f4f5; --dpi-2: #ff7a2e; --dpi-3: #2de0c8; --dpi-4: #f2d62b; --dpi-5: #d773f5;
   --accent-soft: rgb(var(--accent-rgb) / 0.12);
   /* Things that are dark on purpose (the lit keyboard and light strip), a dot for "not active". */
   --stage: #08090c;
@@ -91,6 +93,7 @@
    borders of controls 3:1 (tested in theme.test.ts). The theme is on <html data-theme>, set before the first
    paint by public/theme-init.js and then by prefs.svelte.ts. */
 :root[data-theme="light"] {
+  --dpi-1: #3b3b3f; --dpi-2: #b84300; --dpi-3: #00776a; --dpi-4: #7a6400; --dpi-5: #9318b8;
   --sidebar: var(--panel);
   --bg: #f4f3ef;
   --panel: #ffffff;

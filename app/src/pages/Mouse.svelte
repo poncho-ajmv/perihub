@@ -623,8 +623,12 @@
         </section>
     {/snippet}
   <Rail label={t("mouse.section.label")} items={sections} {at} onpick={(id) => (section = id as typeof section)}>
+    {#if at === "dpi"}
+      <fieldset class="plain" disabled={!editable}>{@render dpi()}</fieldset>
+    {:else}
     <MouseButtons {info} bind:settings={draft} profiles={mouse.profiles} profileNumber={selected}
-          macroSpace={mouse.macro_space} readOnly={!editable && at !== "profile"} children={{ buttons: undefined, dpi, lighting, profile: profileSettings }[at]} />
+          macroSpace={mouse.macro_space} readOnly={!editable && at !== "profile"} children={{ buttons: undefined, lighting, profile: profileSettings }[at]} />
+    {/if}
   </Rail>
 
   <ActionBar>
@@ -662,6 +666,7 @@
 {/if}
 
 <style>
+  .plain { border: none; margin: 0; min-width: 0; padding: 0; }
   header { margin-bottom: 14px; }
 
   .tight {
