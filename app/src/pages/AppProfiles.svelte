@@ -5,15 +5,18 @@
   import { appList, saveAppList } from "../lib/appList.svelte";
   import { copyText } from "../lib/clipboard";
   import { trapFocus } from "../lib/focusTrap";
-  import { api, debounce, errorText, type AppKind, type AppProfiles, type AppRule, type DeviceStatus, type InstalledGame, type ProfilesInfo } from "../lib/api";
+  import { hzOf } from "../lib/reportWizard";
+  import { api, debounce, errorText, type AppKind, type AppProfiles, type AppRule, type DeviceStatus, type InstalledGame, type ProfilesInfo, type MouseProfile } from "../lib/api";
   import { t } from "../lib/i18n/index.svelte";
   import { logitechMouseKey, profileName } from "../lib/profileNames.svelte";
 
   interface Props {
     status: DeviceStatus;
+    /** Opens the page of the mouse on one of its profiles. */
+    onslot?: (n: number) => void;
   }
 
-  let { status }: Props = $props();
+  let { status, onslot }: Props = $props();
   let info = $state<ProfilesInfo | null>(null);
   let profiles = $state<AppProfiles>({ enabled: false, rules: [] });
   let focused = $state<string | null>(null);
@@ -149,6 +152,17 @@
   const mouseControllable = $derived(!!mouse && mouse.verified);
   const mouseProfiles = $derived(mouseControllable ? mouse!.onboard.profile_count : 0);
   const profileEnabled = (n: number) => mouse?.enabled_profiles?.[n - 1] ?? true;
+  /** What each profile of the mouse has in it, to tell them apart. */
+  let slots = $state<MouseProfile[]>([]);
+  $effect(() => {
+    if (mouseKey && mouseProfiles) api.mouseState().then((m) => (slots = m.profiles), () => (slots = []));
+  });
+  function slotDetail(n: number) {
+    const s = slots.find((p) => p.number === n)?.settings;
+    if (!s) return "";
+    const hz = hzOf(s);
+    return [`${s.dpi_levels.filter(Boolean).join(", ")} DPI`, hz && `${hz} Hz`].filter(Boolean).join(", ");
+  }
   const usesDisabledProfile = $derived(
     mouseControllable && [profiles.other_mouse_profile, ...profiles.rules.map((r) => r.mouse_profile)].some((n) => n && !profileEnabled(n)),
   );
@@ -294,7 +308,7 @@
   /** Asks for a program's file: to add it, or to change the one of what is open. */
   async function choose(adding: boolean) {
     try {
-      const chosen = await api.chooseApp();
+      const chosen = await api.chooseApp(adding ? null : (rule?.path ?? app?.exe));
       if (!chosen) return;
       if (adding) return await add(chosen.app, chosen);
       const { app: program, exe, folder } = chosen;
@@ -307,6 +321,10 @@
     } catch (e) {
       error = errorText(e);
     }
+  }
+
+  function openFolder(file: string) {
+    api.openProgramFolder(file).catch((e) => (error = errorText(e)));
   }
 
   const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -486,7 +504,7 @@
               {#if open}{@render picture(open.app, title)}{:else}<span class="icon none"><Icon name="mouse" size={28} /></span>{/if}
               <div>
                 <h2>{title}</h2>
-                {#if !open}<p class="muted small">{t("settings.appProfiles.outsideNote")}</p>{:else if file}<p class="muted small file">{file}</p>{/if}
+                {#if !open}<p class="muted small">{t("settings.appProfiles.outsideNote")}</p>{:else}<p class="muted small">{KINDS[rule ? kindOf(rule) : app!.kind]}</p>{/if}
               </div>
               <button class="ghost" aria-label={t("dialogs.close")} title={t("dialogs.close")} onclick={close}><Icon name="close" /></button>
             </header>
@@ -495,14 +513,20 @@
               {#if mouseProfiles}
                 {@const n = app && suggested(app)}
                 <fieldset>
-                  <legend>{t("settings.appProfiles.colMouse")}</legend>
+                  <legend>{open ? t("settings.appProfiles.whileUsed") : t("settings.appProfiles.colMouse")}</legend>
                   {#if n}<button class="suggest" onclick={() => setMouse(n)}>{t("settings.appProfiles.use", { profile: profileLabel(n) })}</button>{/if}
                   {#each [null, ...Array.from({ length: mouseProfiles }, (_, i) => i + 1)] as p (p)}
+                    {@const desktop = !p && !!open && (!rule || (!rule.lighting && !!installed(rule.app)))}
+                    {@const label = p ? profileLabel(p) : desktop ? t("settings.appProfiles.sameAsDesktop") : open ? t("settings.appProfiles.dontChange") : t("settings.appProfiles.goBack")}
+                    {@const detail = p ? slotDetail(p) : desktop && profiles.other_mouse_profile ? profileLabel(profiles.other_mouse_profile) : ""}
                     <label class:on={(slot ?? null) === p}>
-                      <input type="radio" name="mouse-profile" checked={(slot ?? null) === p} disabled={p !== null && !profileEnabled(p)} onchange={() => setMouse(p)} />
-                      {p ? profileLabel(p) : open ? t("settings.appProfiles.noProfile") : t("settings.appProfiles.goBack")}
+                      <input type="radio" name="mouse-profile" aria-label={label} title={detail} checked={(slot ?? null) === p} disabled={p !== null && !profileEnabled(p)} onchange={() => setMouse(p)} />
+                      <span>{label}{#if detail}<small>{detail}</small>{/if}</span>
                     </label>
                   {/each}
+                  {#if slot && onslot && profileEnabled(slot)}
+                    <button class="link" onclick={() => { const n = slot; close(); onslot(n); }}><Icon name="edit" />{t("settings.appProfiles.editSlot", { profile: profileLabel(slot) })}</button>
+                  {/if}
                 </fieldset>
               {/if}
 
@@ -516,6 +540,18 @@
                       {#each ORDER as k (k)}<option value={k}>{KINDS[k]}</option>{/each}
                     </select>
                   </label>
+                  {#if windows && file}
+                    <div class="field" role="group" aria-label={t("settings.appProfiles.program")}>{t("settings.appProfiles.program")}
+                      <div class="where">
+                        <b>{open.app}</b>
+                        <span class="small">{file.replace(/^\\\\\?\\/, "")}</span>
+                        <div class="row wrap">
+                          <button onclick={() => choose(false)}>{t("settings.appProfiles.change")}</button>
+                          <button class="ghost" onclick={() => openFolder(file)}>{t("settings.appProfiles.openFolder")}</button>
+                        </div>
+                      </div>
+                    </div>
+                  {:else}
                   <div class="program">
                     <label class="field">{t("settings.appProfiles.program")}
                       <input list="recent-apps" placeholder={windows ? "game.exe" : t("settings.appProfiles.windowClass2")} value={open.app} onchange={(e) => setProgram(value(e))} />
@@ -525,10 +561,13 @@
                       {#each recentApps as recent (recent)}<option value={recent}></option>{/each}
                     </datalist>
                   </div>
+                  {/if}
                   {#if !windows}
                     <p class="muted small">{t("settings.appProfiles.focus.a")}<code>{focused ?? t("settings.appProfiles.none")}</code> {t("settings.appProfiles.windowClass")}</p>
                   {/if}
-                  {#if installed(open.app)?.note}<p class="muted small">{installed(open.app)?.note}</p>{/if}
+                  {#if windows && found && installed(open.app)?.certain === false && !(app && appList.edits[app.id]?.app)}
+                    <p class="muted small">{t("settings.appProfiles.biggest")}</p>
+                  {:else if !windows && installed(open.app)?.note}<p class="muted small">{installed(open.app)?.note}</p>{/if}
                   {#if status.uses?.keyboard !== false && (info.presets.length || rule?.lighting)}
                     <label class="field">{t("settings.appProfiles.colLighting")}
                       <select value={rule?.lighting ?? ""} onchange={(e) => setLighting(value(e) || null)}>
@@ -615,29 +654,34 @@
   .folders button { padding: 6px; }
 
   .backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: var(--scrim); backdrop-filter: blur(3px); }
-  .dialog { display: flex; flex-direction: column; width: min(720px, 100%); max-height: 100%; min-height: 0; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-modal); }
-  .dialog.one { width: min(440px, 100%); }
+  .dialog { display: flex; flex-direction: column; width: min(860px, 100%); max-height: 100%; min-height: 0; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-modal); }
+  .dialog.one { width: min(480px, 100%); }
   header:not(.page-head) { display: flex; align-items: center; gap: 18px; padding: 24px 24px 20px; }
   header > div { flex: 1; min-width: 0; }
-  header .icon { width: 72px; height: 72px; font-size: 28px; }
+  header .icon { width: 84px; height: 84px; font-size: 28px; }
   header > button { align-self: flex-start; }
   .dialog h2 { font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; }
   .dialog p { margin: 0; }
-  .file { margin-top: 6px !important; overflow-wrap: anywhere; user-select: text; }
   .body { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; min-height: 0; padding: 4px 24px 24px; overflow-y: auto; }
   .fields { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .where { display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
+  .where b { color: var(--text); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .where span { overflow-wrap: anywhere; user-select: text; }
+  .where .row { margin-top: 8px; gap: 8px; }
   .program { display: flex; align-items: flex-end; gap: 10px; }
   .program .field { flex: 1; min-width: 0; }
   footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 16px 24px; border-top: 1px solid var(--line); }
   footer .primary { margin-left: auto; min-width: 110px; }
 
   fieldset { min-width: 0; margin: 0; padding: 0; border: none; }
-  legend { margin-bottom: 8px; padding: 0; color: var(--muted); font-size: 14px; font-weight: 600; }
-  fieldset label { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 4px 10px; border-radius: var(--radius-sm); cursor: pointer; overflow-wrap: anywhere; }
+  legend { margin-bottom: 10px; padding: 0; color: var(--text); font-size: 15px; font-weight: 600; }
+  fieldset label { display: flex; align-items: center; gap: 14px; min-height: 54px; margin-bottom: 8px; padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); cursor: pointer; overflow-wrap: anywhere; }
   fieldset label:hover { background: var(--panel-2); }
-  fieldset label.on { background: var(--selection); color: var(--accent-2); font-weight: 600; }
+  fieldset label.on { border-color: var(--accent); background: var(--selection); color: var(--accent-2); font-weight: 600; }
   fieldset label:has(:disabled) { color: var(--faint); cursor: default; }
   fieldset input { flex: none; accent-color: var(--accent); }
+  fieldset small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 400; }
+  .link { display: inline-flex; align-items: center; gap: 8px; padding: 8px 0; border: none; background: none; color: var(--accent-2); }
   .suggest { width: 100%; margin-bottom: 8px; border-color: var(--accent); }
 
   .field { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 13px; }

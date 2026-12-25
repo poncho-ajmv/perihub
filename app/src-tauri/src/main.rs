@@ -420,6 +420,7 @@ fn main() {
             commands::apps_installed,
             commands::app_choose,
             commands::app_choose_folder,
+            commands::app_open_program_folder,
             commands::apps_seen,
             commands::app_icons,
             game_lighting::game_lighting_get,

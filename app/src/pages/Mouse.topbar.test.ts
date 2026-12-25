@@ -102,6 +102,11 @@ async function open(mouse = info, initialTab: string | undefined = "dpi") {
   return page;
 }
 
+it("opens on the profile the address asks for", async () => {
+  await open(info, "dpi-2");
+  expect(screen.getByRole("button", { name: /Slot 2/ })).toBeTruthy();
+});
+
 const showSection = (name: string) => fireEvent.click(within(screen.getByRole("navigation", { name: "Mouse settings" })).getByRole("button", { name }));
 /** Edits a slot of the mouse's memory, and goes back to its DPI. */
 const editSlot = async (n: number) => {

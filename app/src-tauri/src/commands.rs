@@ -919,13 +919,39 @@ pub async fn app_choose_folder(app: AppHandle) -> CmdResult<Option<String>> {
     Ok(folder.map(|f| f.to_string_lossy().into_owned()))
 }
 
-/// Asks for a program's file and returns it as an installed app, or nothing if the dialog was cancelled. The file is
-/// not opened, only its icon is read. Windows only: elsewhere an app is known by its window, not by its file.
+/// The folder of a program that is there.
+fn folder_of(program: &str) -> Option<std::path::PathBuf> {
+    // Neither Explorer nor the file dialog takes the long form of a path.
+    let program = std::path::Path::new(program.strip_prefix(r"\\?\").unwrap_or(program));
+    if program.is_file() { program.parent().map(Into::into) } else { None }
+}
+
+/// Opens the folder of a program in the file manager.
+#[tauri::command]
+pub fn app_open_program_folder(program: String) -> CmdResult<()> {
+    let folder = folder_of(&program).ok_or_else(|| format!("{program} is not there any more"))?;
+    let explorer = if cfg!(windows) { "explorer" } else { "xdg-open" };
+    std::process::Command::new(explorer)
+        .arg(&folder)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("cannot open {}: {e}", folder.display()))
+}
+
+/// Asks for a program's file, first in the folder of the program `beside`, and returns it as an installed app, or
+/// nothing if the dialog was cancelled. The file is not opened, only its icon is read. Windows only: elsewhere an app is known by its window, not by its file.
 #[cfg(windows)]
 #[tauri::command]
-pub async fn app_choose(app: AppHandle) -> CmdResult<Option<perihub_core::games::InstalledGame>> {
+pub async fn app_choose(
+    app: AppHandle,
+    beside: Option<String>,
+) -> CmdResult<Option<perihub_core::games::InstalledGame>> {
     use tauri_plugin_dialog::{DialogExt, FilePath};
-    let picked = blocking(move || Ok(app.dialog().file().add_filter("*.exe", &["exe"]).blocking_pick_file())).await?;
+    let mut dialog = app.dialog().file().add_filter("*.exe", &["exe"]);
+    if let Some(folder) = beside.as_deref().and_then(folder_of) {
+        dialog = dialog.set_directory(folder);
+    }
+    let picked = blocking(move || Ok(dialog.blocking_pick_file())).await?;
     let Some(path) = picked.map(FilePath::into_path).transpose().map_err(|e| e.to_string())? else {
         return Ok(None);
     };
@@ -1339,9 +1365,20 @@ mod tests {
         "apps_installed",
         "app_choose",
         "app_choose_folder",
+        "app_open_program_folder",
         "apps_seen",
         "app_icons",
     ];
+
+    #[test]
+    fn a_program_is_shown_in_its_folder_only_while_it_is_there() {
+        let program = std::env::current_exe().unwrap();
+        let plain = program.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+        let folder = std::path::Path::new(&plain).parent().map(Into::into);
+        assert_eq!(folder_of(&plain), folder);
+        assert_eq!(folder_of(&format!(r"\\?\{plain}")), folder);
+        assert_eq!(folder_of(&format!("{plain}.gone")), None);
+    }
 
     /// The commands of this file, with their bodies.
     fn commands() -> Vec<(String, String)> {

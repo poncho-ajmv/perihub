@@ -1615,8 +1615,9 @@ export const api = {
   appsSeen: (apps: string[]) => invoke<InstalledGame[]>("apps_seen", { apps }),
   /** Asks for a folder to look for programs in; null if nothing was chosen. */
   chooseFolder: () => invoke<string | null>("app_choose_folder"),
-  /** Windows: asks for a program's file; null if nothing was chosen. */
-  chooseApp: () => invoke<InstalledGame | null>("app_choose"),
+  /** Windows: asks for a program's file, first in the folder of `beside`; null if nothing was chosen. */
+  chooseApp: (beside?: string | null) => invoke<InstalledGame | null>("app_choose", { beside }),
+  openProgramFolder: (program: string) => invoke<void>("app_open_program_folder", { program }),
   /** The icon of each of these apps as a data: address; an app without one is left out. */
   appIcons: (apps: string[]) => invoke<Record<string, string>>("app_icons", { apps }),
   /** Runs the step a "setup" FocusSupport offers; resolves with what to tell the user. */

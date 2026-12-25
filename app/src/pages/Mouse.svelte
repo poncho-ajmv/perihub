@@ -95,7 +95,10 @@
   const hasLights = $derived(!!info && (info.led_zones.length > 0 || (info.sw_leds?.length ?? 0) > 0));
   type Section = "buttons" | "dpi" | "lighting" | "memory";
   // One thing at a time beside the mouse.
-  let section = $state<Section>(untrack(() => (["dpi", "lighting", "memory"].includes(initialTab ?? "") ? (initialTab as Section) : "buttons")));
+  // The address may also ask for a profile: "dpi-2".
+  const [tabSection, tabProfile] = untrack(() => (initialTab ?? "").split("-"));
+  let askedProfile = Number(tabProfile);
+  let section = $state<Section>(["dpi", "lighting", "memory"].includes(tabSection) ? (tabSection as Section) : "buttons");
   const SECTIONS: { id: Section; icon: "mouse" | "dpi" | "light" | "memory"; label: string }[] = [
     { id: "buttons", icon: "mouse", get label() { return t("mouse.section.buttons"); } },
     { id: "dpi", icon: "dpi", get label() { return t("mouse.perf.dpi"); } },
@@ -243,6 +246,8 @@
     const exists = (number: number) => next.profiles.some((p) => p.number === number);
     // While another program controls the mouse no profile is active (0): the selection stays.
     if (!keepSelection && exists(next.active_profile)) selected = next.active_profile;
+    if (exists(askedProfile)) selected = askedProfile;
+    askedProfile = 0;
     if (!exists(selected)) selected = next.profiles[0].number;
     delete drafts[selected];
     show(selected);

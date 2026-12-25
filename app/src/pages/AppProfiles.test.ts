@@ -10,6 +10,8 @@ const api = vi.hoisted(() => ({
   chooseFolder: vi.fn(),
   appsSeen: vi.fn(),
   appIcons: vi.fn(),
+  mouseState: vi.fn(),
+  openProgramFolder: vi.fn(),
   onFocus: vi.fn(),
 }));
 
@@ -47,6 +49,7 @@ beforeEach(() => {
   api.appIcons.mockResolvedValue({});
   api.installedApps.mockResolvedValue([]);
   api.appsSeen.mockResolvedValue([]);
+  api.mouseState.mockResolvedValue({ profiles: [{ number: 2, enabled: true, settings: { dpi_levels: [800, 1600, 0], report_rate_ms: 1 } }] });
 });
 
 afterEach(cleanup);
@@ -217,6 +220,21 @@ describe("App profiles", () => {
     expect(api.setProfiles.mock.calls.at(-1)![0].rules[0]).toMatchObject({ app: "new.exe", name: "tool", path: "E:\\new.exe", mouse_profile: 2 });
   });
 
+  it("says what each profile of the mouse has in it, and opens the chosen one", async () => {
+    api.profiles.mockResolvedValue(windows());
+    api.installedApps.mockResolvedValue([word]);
+    const onslot = vi.fn();
+    render(AppProfiles, { status: { ...status, mouse }, onslot });
+    await flush();
+    await open("Word");
+    expect(screen.getByText("800, 1600 DPI, 1000 Hz")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Edit Slot/ })).toBeNull();
+    await pick("Slot 2");
+    await open("Edit Slot 2");
+    expect(onslot).toHaveBeenCalledWith(2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("offers the programs used lately by their name, never PeriHub itself", async () => {
     api.profiles.mockResolvedValue(windows({ recent: ["perihub prueba.exe", "snippingtool.exe", "winword.exe"] }));
     api.installedApps.mockResolvedValue([word]);
@@ -263,7 +281,7 @@ describe("App profiles", () => {
     const page = render(AppProfiles, { status: { ...status, mouse } });
     await flush();
     await open(/^Marvel Rivals/);
-    await pick("No profile");
+    await pick("The same as on the desktop");
     expect(button(/^Games 1/)).toBeTruthy();
     page.unmount();
     expect(api.setProfiles.mock.calls.at(-1)![0].rules).toEqual([]);
@@ -315,18 +333,25 @@ describe("App profiles", () => {
     expect((screen.getByLabelText("Program") as HTMLInputElement).value).toBe("tool.exe");
     await fireEvent.click(choose);
     await flush();
-    expect((screen.getByLabelText("Program") as HTMLInputElement).value).toBe("Marvel.exe");
+    expect(api.chooseApp).toHaveBeenLastCalledWith(undefined);
+    expect(screen.getByRole("group", { name: "Program" }).textContent).toContain("C:\\R\\Marvel.exe");
+    // The next one is looked for beside it.
+    api.chooseApp.mockResolvedValueOnce({ ...rivals, app: "mine.exe", exe: "C:\\R\\mine.exe", folder: null });
+    await open("Change…");
+    await flush();
+    expect(api.chooseApp).toHaveBeenLastCalledWith("C:\\R\\Marvel.exe");
+    api.openProgramFolder.mockResolvedValue(undefined);
+    await open("Open folder");
+    expect(api.openProgramFolder).toHaveBeenCalledWith("C:\\R\\mine.exe");
     await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "My tool" } });
     await fireEvent.change(screen.getByRole("combobox", { name: "Category" }), { target: { value: "design" } });
-    // Another program is not the file and folder chosen before.
-    await fireEvent.change(screen.getByLabelText("Program"), { target: { value: "mine.exe" } });
     await open("Done");
     await open(/^Desktop/);
     await pick("Slot 1");
     page.unmount();
     expect(JSON.parse(JSON.stringify(api.setProfiles.mock.calls.at(-1)![0]))).toEqual({
       enabled: false,
-      rules: [{ app: "mine.exe", name: "My tool", kind: "design", lighting: null, mouse_profile: null }],
+      rules: [{ app: "mine.exe", path: "C:\\R\\mine.exe", name: "My tool", kind: "design", lighting: null, mouse_profile: null }],
       other_mouse_profile: 1,
     });
   });

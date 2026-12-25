@@ -443,7 +443,7 @@ export interface Question {
   text: () => string;
 }
 
-const hzOf = (s: ProfileSettings): number | null => s.report_rate_hz || (s.report_rate_ms ? Math.round(1000 / s.report_rate_ms) : null);
+export const hzOf = (s: ProfileSettings): number | null => s.report_rate_hz || (s.report_rate_ms ? Math.round(1000 / s.report_rate_ms) : null);
 
 /** The questions about what the reading found, each with the value PeriHub read: only values it really has. */
 export function questions(p: Probed): Question[] {
