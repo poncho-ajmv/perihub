@@ -14,6 +14,7 @@
     type UnopenedMouse,
   } from "../lib/api";
   import Back from "../components/Back.svelte";
+  import Rail from "../components/Rail.svelte";
   import Status from "../components/Status.svelte";
   import ConfirmButton from "../components/ConfirmButton.svelte";
   import { mouseRestoreMessage } from "../lib/backups";
@@ -576,14 +577,6 @@
   {@const current = mouse.profiles.find((p) => p.number === selected)!}
   {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 
-  <div class="mouse-workspace">
-    <nav class="rail" aria-label={t("mouse.section.label")}>
-      {#each sections as s (s.id)}
-        <button class:active={at === s.id} aria-current={at === s.id ? "true" : undefined} onclick={() => (section = s.id)}>
-          <Icon name={s.icon} size={22} />{s.label}
-        </button>
-      {/each}
-    </nav>
     {#snippet dpi()}
       {#key previewEpoch + ":" + selected}
         <MousePerformance {info} bind:settings={draft!} onpreview={() => (previewing = true)}
@@ -599,8 +592,7 @@
         {/key}
       </section>
     {/snippet}
-    <div class="grow">
-      {#if at === "profile"}
+    {#snippet profileSettings()}
         <section class="profile-settings">
           <h2>{t("mouse.section.profile")}</h2>
           <label class="field">{t("mouse.page.nameAria", { n: selected })}
@@ -629,12 +621,11 @@
             {#if info.receiver}{t("mouse.page.throughReceiver", { receiver: receiverName(info.link?.receiver_id) })}{:else if overBluetooth}{t("mouse.page.overBluetooth")}{/if}
           </p>
         </section>
-      {:else}
-        <MouseButtons {info} bind:settings={draft} profiles={mouse.profiles} profileNumber={selected}
-          macroSpace={mouse.macro_space} readOnly={!editable} children={at === "dpi" ? dpi : at === "lighting" ? lighting : undefined} />
-      {/if}
-    </div>
-  </div>
+    {/snippet}
+  <Rail label={t("mouse.section.label")} items={sections} {at} onpick={(id) => (section = id as typeof section)}>
+    <MouseButtons {info} bind:settings={draft} profiles={mouse.profiles} profileNumber={selected}
+          macroSpace={mouse.macro_space} readOnly={!editable && at !== "profile"} children={{ buttons: undefined, dpi, lighting, profile: profileSettings }[at]} />
+  </Rail>
 
   <ActionBar>
     <button disabled={!!busy || !writable} onclick={() => (showBackups = true)}>{t("mouse.page.backups")}</button>
@@ -671,7 +662,7 @@
 {/if}
 
 <style>
-  header { padding-bottom: 0; margin-bottom: 14px; border-bottom: none; }
+  header { margin-bottom: 14px; }
 
   .tight {
     gap: 4px;
@@ -708,36 +699,9 @@
     margin-bottom: 14px;
   }
 
-  .mouse-workspace { display: flex; gap: 24px; padding: 22px 0 16px; flex: 1 0 auto; }
-  .mouse-workspace > .grow { min-width: 0; }
-
-  .rail { display: flex; flex-direction: column; gap: 6px; flex: none; width: 84px; padding-right: 12px; border-right: 1px solid var(--line); }
-  .rail button {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 5px;
-    padding: 10px 2px;
-    font-size: 12px;
-    color: var(--muted);
-    background: transparent;
-    border-color: transparent;
-    overflow-wrap: anywhere;
-  }
-  .rail button:hover:not(:disabled) { color: var(--text); background: var(--panel-2); }
-  .rail button.active { color: var(--accent-2); background: var(--selection); }
-
-  .profile-settings { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; max-width: 420px; }
+  .profile-settings { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
   .profile-settings h2 { font-size: 16px; }
   .profile-settings .note { margin-top: -12px; }
-
-  @media (max-width: 1300px) { .mouse-workspace { gap: 14px; } .rail { width: 80px; padding-right: 6px; } .rail button { padding-inline: 0; } }
-  /* In a narrow window the sections go above, and the mouse keeps the width. */
-  @media (max-width: 1100px) {
-    .mouse-workspace { flex-direction: column; padding-top: 14px; }
-    .rail { flex-direction: row; width: auto; padding: 0 0 10px; border-right: none; border-bottom: 1px solid var(--line); }
-    .rail button { flex-direction: row; gap: 8px; padding: 7px 14px; }
-  }
 
   .warn {
     color: var(--warn);
