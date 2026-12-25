@@ -327,7 +327,6 @@
   }
 
   .mono {
-    font-family: "Cascadia Mono", "JetBrains Mono", ui-monospace, Consolas, monospace;
     font-variant-numeric: tabular-nums;
   }
 

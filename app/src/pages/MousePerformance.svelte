@@ -114,7 +114,7 @@
 </section>
 
 <style>
-  .mono { font-family: "Cascadia Mono", "JetBrains Mono", ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
+  .mono { font-variant-numeric: tabular-nums; }
   .levels { display: flex; gap: 4px; }
   .level { flex: 1; min-width: 0; padding: 7px 0 3px; font-size: 13px; line-height: 1.2; }
   .level span { display: block; height: 14px; font-size: 10px; color: var(--accent-2); }
