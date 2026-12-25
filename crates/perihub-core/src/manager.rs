@@ -11,14 +11,14 @@ use hidapi::{BusType, DeviceInfo, HidApi};
 use serde::Serialize;
 
 use crate::apex::Apex3Tkl;
-use crate::config::KeyboardConfig;
+use crate::config::{DeviceUses, KeyboardConfig};
 use crate::conflicts::{self, Conflict};
 use crate::corsair::device::{CorsairInfo, CorsairTask};
 use crate::corsair::{self, BragiDevice};
 use crate::error::{Error, Result};
 use crate::g300::{self, G300Info, G300Task};
 use crate::hidpp::controls::ControlsWanted;
-use crate::hidpp::direct::{self, DirectModel};
+use crate::hidpp::direct::{self, DirectKind, DirectModel};
 use crate::hidpp::host::Look;
 use crate::hidpp::models::{self, MouseModel};
 use crate::hidpp::receiver::{self, Presence, UnsupportedDevice};
@@ -792,6 +792,8 @@ pub struct DeviceStatus {
     /// The first detection pass is over. Until then the lists above are empty because nothing was looked
     /// at yet, not because nothing is connected: the interface must not offer a report for it.
     pub scanned: bool,
+    /// The kinds of device PeriHub is used with: one that is off is in none of the lists above.
+    pub uses: DeviceUses,
 }
 
 /// A keyboard with QMK firmware: PeriHub reads Vial keyboards by itself, and other keyboards with a raw
@@ -994,6 +996,7 @@ pub struct Manager {
     logitech_keys: KeysLink,
     /// Keyboards with a raw HID collection the user turned on as VIA keyboards, by "vvvv:pppp".
     qmk_enabled: Arc<Mutex<HashSet<String>>>,
+    uses: Arc<Mutex<DeviceUses>>,
 }
 
 impl Manager {
@@ -1016,6 +1019,7 @@ impl Manager {
         logitech_looks: HashMap<String, Look>,
         logitech_drive: Vec<String>,
         qmk_keyboards: Vec<String>,
+        uses: DeviceUses,
         listener: Listener,
     ) -> Self {
         let manager = Self {
@@ -1037,6 +1041,7 @@ impl Manager {
                     .collect(),
             )),
             qmk_enabled: Arc::new(Mutex::new(qmk_keyboards.into_iter().collect())),
+            uses: Arc::new(Mutex::new(uses)),
             logitech_keys: KeysLink::default(),
         };
         let background = manager.clone();
@@ -1114,7 +1119,8 @@ impl Manager {
         slots.report_devices = report;
         slots.report_details = cache;
         drop(slots);
-        let keyboard = api.device_list().find(|d| is_keyboard_config_interface(d)).cloned();
+        let uses = self.uses();
+        let keyboard = api.device_list().find(|d| uses.keyboard && is_keyboard_config_interface(d)).cloned();
         let key_interface = |number| {
             api.device_list()
                 .find(|d| {
@@ -1123,8 +1129,11 @@ impl Manager {
                 .map(|d| d.path().to_owned())
         };
         let key_interfaces = KeyInterfaces { boot: key_interface(0), bitmap: key_interface(2) };
-        let mice: Vec<(DeviceInfo, &'static MouseModel)> =
-            api.device_list().filter_map(|d| mouse_hidpp_interface(d).map(|m| (d.clone(), m))).collect();
+        let mice: Vec<(DeviceInfo, &'static MouseModel)> = api
+            .device_list()
+            .filter(|_| uses.mouse)
+            .filter_map(|d| mouse_hidpp_interface(d).map(|m| (d.clone(), m)))
+            .collect();
         let receivers: Vec<ReceiverPaths> = api
             .device_list()
             .filter(|d| receiver_collection(d, 2))
@@ -1137,11 +1146,13 @@ impl Manager {
             .collect();
         let unsupported_keyboard = api
             .device_list()
-            .any(|d| d.vendor_id() == STEELSERIES && d.product_id() == APEX_3)
+            .any(|d| uses.keyboard && d.vendor_id() == STEELSERIES && d.product_id() == APEX_3)
             .then(|| "SteelSeries Apex 3".to_string());
         let mut changed = false;
         {
             let mut slots = self.slots.lock_recover();
+            changed |= !uses.keyboard && slots.keyboard_error.take().is_some();
+            changed |= !uses.mouse && slots.mouse_error.take().is_some();
             if slots.unsupported_keyboard != unsupported_keyboard {
                 if let Some(name) = &unsupported_keyboard {
                     log::info!("{name} connected: not supported yet, so PeriHub does not open it");
@@ -1189,7 +1200,7 @@ impl Manager {
 
         let connected = |path: &Option<CString>| {
             mice.iter().any(|(d, _)| Some(d.path()) == path.as_deref())
-                || receivers.iter().any(|(d, _)| Some(d.path()) == path.as_deref())
+                || uses.mouse && receivers.iter().any(|(d, _)| Some(d.path()) == path.as_deref())
         };
         let candidate = {
             let mut slots = self.slots.lock_recover();
@@ -1224,7 +1235,7 @@ impl Manager {
                 )
             }
         };
-        match candidate {
+        match candidate.filter(|_| uses.mouse) {
             Some(Some((info, model))) => {
                 let bluetooth = matches!(info.bus_type(), BusType::Bluetooth);
                 let result = info
@@ -1272,12 +1283,13 @@ impl Manager {
         }
         {
             let mut slots = self.slots.lock_recover();
-            if slots.mouse.is_some() || receivers.is_empty() {
+            if slots.mouse.is_some() || receivers.is_empty() || !uses.mouse {
                 changed |= slots.mouse_asleep.take().is_some() | slots.receiver_note.take().is_some();
             }
         }
-        let direct =
+        let mut direct =
             direct_devices(&api.device_list().filter(|d| d.vendor_id() == LOGITECH).cloned().collect::<Vec<_>>());
+        direct.retain(|d| if d.model.kind == DirectKind::Keyboard { uses.keyboard } else { uses.mouse });
         changed |= self.poll_direct(api, &direct);
         changed |= self.poll_logitech(api, &receivers, scan);
         let mut reports = self.receiver_reports(api, &receivers);
@@ -1421,18 +1433,25 @@ impl Manager {
 
     /// The connected receivers, with the devices PeriHub found behind them and does not support.
     fn receiver_reports(&self, api: &HidApi, receivers: &[ReceiverPaths]) -> Vec<ReceiverReport> {
+        let uses = self.uses();
         let slots = self.slots.lock_recover();
         receiver_collections(api)
             .into_iter()
-            .map(|(product_id, collections)| {
+            .filter_map(|(product_id, collections)| {
                 let paths: Vec<&CStr> =
                     receivers.iter().filter(|(d, _)| d.product_id() == product_id).map(|(d, _)| d.path()).collect();
                 let mut unsupported: Vec<UnsupportedDevice> = slots
                     .receiver_unsupported
                     .iter()
-                    .filter(|((path, _), _)| paths.contains(&path.as_c_str()))
+                    .filter(|((path, _), device)| paths.contains(&path.as_c_str()) && uses.logitech(device.kind))
                     .map(|(_, device)| device.clone())
                     .collect();
+                // With nothing behind it but what is off, it is not a receiver whose mouse does not answer.
+                let of_mouse = slots.mouse_path.as_deref().is_some_and(|path| paths.contains(&path));
+                let hides = slots.receiver_unsupported.keys().any(|(path, _)| paths.contains(&path.as_c_str()));
+                if unsupported.is_empty() && hides && !of_mouse {
+                    return None;
+                }
                 unsupported.sort_by_key(|d| d.slot);
                 let answers = slots
                     .receiver_answers
@@ -1447,7 +1466,7 @@ impl Manager {
                     .map(|&(_, slot)| slot)
                     .collect();
                 open_slots.sort();
-                ReceiverReport {
+                Some(ReceiverReport {
                     open_slots,
                     unopened: slots.unopened_behind(&paths),
                     product_id,
@@ -1461,7 +1480,7 @@ impl Manager {
                     unsupported,
                     direct: false,
                     descriptors: Vec::new(),
-                }
+                })
             })
             .collect()
     }
@@ -1604,12 +1623,24 @@ impl Manager {
     /// found.
     fn poll_logitech(&self, api: &HidApi, receivers: &[ReceiverPaths], scan: bool) -> bool {
         let present = |path: &CStr| receivers.iter().any(|(d, _)| d.path() == path);
+        let uses = self.uses();
         let mut changed = false;
         let mouse_link = {
             let mut slots = self.slots.lock_recover();
             let direct: Vec<(CString, u8)> = slots.direct.values().filter_map(|s| s.reached.clone()).collect();
-            slots.logitech.retain(|key, (worker, _)| worker.is_alive() && (present(&key.0) || direct.contains(key)));
-            slots.mouse.as_ref().map(|(_, info)| (slots.mouse_path.clone(), info.link.as_ref().map(|l| l.slot)))
+            let slots = &mut *slots;
+            let unsupported = &slots.receiver_unsupported;
+            slots.logitech.retain(|key, (worker, _)| {
+                let used = unsupported.get(key).is_none_or(|device| uses.logitech(device.kind));
+                worker.is_alive() && used && (present(&key.0) || direct.contains(key))
+            });
+            // With mice off, nothing else asks the receivers for the keyboards behind them.
+            let no_mouse = (!uses.mouse && uses.keyboard).then_some((None, None));
+            slots
+                .mouse
+                .as_ref()
+                .map(|(_, info)| (slots.mouse_path.clone(), info.link.as_ref().map(|l| l.slot)))
+                .or(no_mouse)
         };
         if scan && let Some((mouse_path, mouse_slot)) = mouse_link {
             for paths in receivers {
@@ -1634,8 +1665,9 @@ impl Manager {
             slots
                 .receiver_unsupported
                 .iter()
-                .filter(|((path, slot), _)| {
-                    !slots.logitech.contains_key(&(path.clone(), *slot))
+                .filter(|((path, slot), device)| {
+                    uses.logitech(device.kind)
+                        && !slots.logitech.contains_key(&(path.clone(), *slot))
                         && slots.receiver_online.get(path).is_some_and(|online| online.contains(slot))
                 })
                 .filter_map(|((path, slot), device)| {
@@ -1980,6 +2012,16 @@ impl Manager {
         }
     }
 
+    /// Which kinds of device to open. One turned off is closed at the next pass, as if it was unplugged: its thread
+    /// gives back what PeriHub drives on it.
+    pub fn set_uses(&self, uses: DeviceUses) {
+        *self.uses.lock_recover() = uses;
+    }
+
+    fn uses(&self) -> DeviceUses {
+        *self.uses.lock_recover()
+    }
+
     /// Turns a keyboard with a raw HID collection on or off as a VIA keyboard, by "vvvv:pppp". It is
     /// opened or closed at the next pass.
     pub fn set_qmk_enabled(&self, key: &str, on: bool) {
@@ -2043,6 +2085,7 @@ impl Manager {
             logitech_programs: slots.logitech_programs.iter().map(|name| name.to_string()).collect(),
             sandboxed: conflicts::sandboxed(),
             scanned: slots.scanned,
+            uses: self.uses(),
         }
     }
 
@@ -2052,10 +2095,12 @@ impl Manager {
 
     /// Opens or forgets the Logitech G300. Returns `true` if the status changed.
     fn poll_g300(&self, api: &HidApi) -> bool {
+        let uses = self.uses();
         let candidates: Vec<&DeviceInfo> = api
             .device_list()
             .filter(|d| {
-                d.vendor_id() == LOGITECH
+                uses.mouse
+                    && d.vendor_id() == LOGITECH
                     && d.product_id() == g300::PRODUCT_ID
                     && d.interface_number() == g300::INTERFACE
             })
@@ -2144,6 +2189,8 @@ impl Manager {
     /// Opens new devices of other brands and forgets the ones that went away. Returns `true` if
     /// the status changed.
     fn poll_peripherals(&self, api: &HidApi) -> bool {
+        let uses = self.uses();
+        let used = |kind| if kind == peripheral::Kind::Keyboard { uses.keyboard } else { uses.mouse };
         let qmk_found = |d: &DeviceInfo| qmk::classify(d.usage_page(), d.usage(), d.serial_number());
         let devices: Vec<DeviceInfo> = api
             .device_list()
@@ -2175,7 +2222,7 @@ impl Manager {
         });
         let enabled = self.qmk_enabled.lock_recover().clone();
         let mut keyboards: Vec<(CString, QmkKeyboard)> = Vec::new();
-        for d in &devices {
+        for d in devices.iter().filter(|_| uses.keyboard) {
             let model = match qmk_found(d) {
                 Found::Vial => &qmk::VIAL_MODEL,
                 Found::Via => &qmk::VIA_MODEL,
@@ -2210,6 +2257,7 @@ impl Manager {
                 found.push((d.clone(), model));
             }
         }
+        found.retain(|(_, model)| used(model.kind));
         // A keyboard of another brand is opened only where nothing typed arrives (Linux; elsewhere the
         // system keeps typed keys away from programs). QMK keyboards were checked above, more strictly.
         found.retain(|(d, model)| {
@@ -2377,13 +2425,21 @@ impl Manager {
     /// status changed.
     fn poll_corsair(&self, api: &HidApi) -> bool {
         let devices: Vec<DeviceInfo> = api.device_list().cloned().collect();
-        let found = corsair_control_interfaces(&devices);
-        let receivers = corsair_receiver_interfaces(&devices);
+        let uses = self.uses();
+        let used = |kind| if kind == corsair::models::Kind::Keyboard { uses.keyboard } else { uses.mouse };
+        let mut found = corsair_control_interfaces(&devices);
+        found.retain(|(_, model)| used(model.kind));
+        let mut receivers = corsair_receiver_interfaces(&devices);
+        receivers.retain(|_| uses.mouse || uses.keyboard);
         let present = |path: &CStr| {
             found.iter().any(|(d, _)| d.path() == path) || receivers.iter().any(|(d, _)| d.path() == path)
         };
         let mut changed = false;
         let mut slots = self.slots.lock_recover();
+        // Those behind a receiver, whose path stays.
+        let open = slots.corsair.len();
+        slots.corsair.retain(|(_, _, info)| used(info.kind));
+        changed |= slots.corsair.len() != open;
         for info in forget_closed(&mut slots.corsair, present) {
             log::info!("Corsair {} disconnected", info.model);
             changed = true;
@@ -2450,6 +2506,7 @@ impl Manager {
     /// `true` if the status changed.
     fn open_corsair_receiver(&self, api: &HidApi, receiver: &DeviceInfo) -> bool {
         let path = receiver.path().to_owned();
+        let uses = self.uses();
         let result = receiver.open_device(api).map_err(Error::from).and_then(|dev| {
             let mut dev = BragiDevice::new(dev, corsair::PACKET);
             for channel in dev.connected_channels()? {
@@ -2470,6 +2527,12 @@ impl Manager {
                     );
                 }
                 match own.or_else(|| corsair::models::find(id)) {
+                    Some(model)
+                        if !(if model.kind == corsair::models::Kind::Keyboard {
+                            uses.keyboard
+                        } else {
+                            uses.mouse
+                        }) => {}
                     Some(model) => {
                         return CorsairTask::open_behind(dev, model, receiver.product_id(), channel).map(Some);
                     }
@@ -2588,6 +2651,7 @@ impl Manager {
             refreshed_controls: Arc::default(),
             logitech_lights: Arc::new(Mutex::new(HashMap::new())),
             qmk_enabled: Arc::new(Mutex::new(HashSet::new())),
+            uses: Arc::default(),
             logitech_keys: KeysLink::default(),
         }
     }

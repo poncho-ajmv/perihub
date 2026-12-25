@@ -7,6 +7,7 @@ GitHub are made from them (python3 tools/release.py notes X.Y.Z); CI checks the 
 ## Unreleased
 
 ### Added
+- **Use PeriHub with mice, keyboards or both**, in Settings → Devices. A kind you turn off is hidden and PeriHub does not open it, so another program can look after it; what was saved for it stays.
 - **Two layouts to choose from**, in Settings → Appearance: Sidebar, the one PeriHub always had, and Top bar, which shows one section of the mouse at a time. Each choice, and each style of corners, is drawn as it leaves the window.
 - **Your devices on the first screen** of the Top bar layout, each with its drawing, state and battery; a click opens it and an arrow goes back. Test my device and the mouse tester are under Tools, and the profiles of the mouse are a small switch by its name.
 - **DPI on a scale**: every level has a colour and is dragged along the scale, or typed. A click on the line adds one; pulled off the line, it goes away.
