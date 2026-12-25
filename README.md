@@ -99,7 +99,7 @@ Three ways to help: [test a device you own](https://perihub.eu/help-test.html), 
 If you own a device marked 🧪 or 👁:
 
 1. Install PeriHub and quit the official app (G HUB, Logitech Gaming Software, GG, iCUE, Synapse).
-2. Open **Test my device** in the sidebar and follow the steps, or press **Open test form** on the device's page. It opens a report on GitHub with what PeriHub read already filled in: no key presses, apps or log lines.
+2. Open **Tools → Test my device** and follow the steps, or press **Open test form** on the device's page. It opens a report on GitHub with what PeriHub read already filled in: no key presses, apps or log lines.
 3. Check that what PeriHub shows matches your device, and send it. You need a free GitHub account.
 
 The models that need a test, each with its own page, are on [Wanted: testers](https://perihub.eu/help-test.html). Reports document the features and connections that worked on real hardware. For a Logitech mouse, the confirmation counts for its memory format, so for every other mouse that uses it too.
@@ -134,7 +134,7 @@ Which device should come next? Vote for yours, or add it, in [this discussion](h
 
 1. **Download** the file for your system from the [latest release](https://github.com/hex-dump/perihub/releases/latest): the `setup.exe` on Windows, or PeriHub from the [Microsoft Store](https://apps.microsoft.com/detail/9PP9VPW4F327); the `.deb`, `.rpm`, Flatpak or AppImage on Linux ([which one](#download-and-install)).
 2. **Quit the maker's app** (G HUB, GG, iCUE, Synapse…) and turn off its autostart: two programs talking to the same device get in each other's way.
-3. **Open PeriHub**: your devices appear in the sidebar. Not there? Its **Send a report** page helps you ask for them.
+3. **Open PeriHub**: your devices appear on the first screen, a click opens one. Not there? Its **Send a report** page helps you ask for them.
 
 ## Devices
 
@@ -176,7 +176,7 @@ How PeriHub changes the devices of each brand: [Mice and keyboards of other bran
 
 The full list, with USB IDs, is in **[docs/devices.md](docs/devices.md)**. A device becomes fully supported once someone with it sends a test report: see [Help test your device](#help-test-your-device).
 
-Not on the list? Open a [device request](https://github.com/hex-dump/perihub/issues/new?template=device_request.yml): any brand can be asked for. PeriHub fills one in for you: with no supported device connected its sidebar shows **Send a report**, which lists your USB and Bluetooth devices with their USB ids (Settings → Devices links to it too). Its **Record the official software** button records what the device's own software sends it while you change one setting at a time (USBPcap installed only for the recording on Windows, usbmon on Linux; not in PeriHub from the Microsoft Store) and puts it in the request, without what you type or the serial number ([docs/captures.md](docs/captures.md)). What it reads and sends is in [docs/device-request.md](docs/device-request.md).
+Not on the list? Open a [device request](https://github.com/hex-dump/perihub/issues/new?template=device_request.yml): any brand can be asked for. PeriHub fills one in for you: with no supported device connected its first screen shows **Send a report**, which lists your USB and Bluetooth devices with their USB ids (Settings → Devices links to it too). Its **Record the official software** button records what the device's own software sends it while you change one setting at a time (USBPcap installed only for the recording on Windows, usbmon on Linux; not in PeriHub from the Microsoft Store) and puts it in the request, without what you type or the serial number ([docs/captures.md](docs/captures.md)). What it reads and sends is in [docs/device-request.md](docs/device-request.md).
 
 ## What PeriHub can do
 

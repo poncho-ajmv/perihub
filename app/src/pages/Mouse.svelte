@@ -13,6 +13,7 @@
     type ReceiverReport,
     type UnopenedMouse,
   } from "../lib/api";
+  import Back from "../components/Back.svelte";
   import Status from "../components/Status.svelte";
   import ConfirmButton from "../components/ConfirmButton.svelte";
   import { mouseRestoreMessage } from "../lib/backups";
@@ -378,6 +379,7 @@
 </script>
 
 <header class="page-head device-head">
+  <Back />
   <div class="col tight grow">
     <div class="row head-title">
       <h1>{t("mouse.page.title", { name: info?.model ?? asleep ?? t("mouse.page.mouseFallback") })}</h1>
@@ -385,6 +387,8 @@
         <Status kind="experimental" label={t("mouse.page.experimental")} chip />
       {:else if info && !info.verified}
         <Status kind="readonly" label={t("mouse.page.readOnly")} chip />
+      {:else if info?.writable}
+        <Status kind="ok" label={t("shell.status.tested")} chip />
       {/if}
     </div>
     {#if !info}
@@ -392,6 +396,25 @@
     {/if}
   </div>
   {#if info && mouse}
+    {#if draft}
+      <div class="profiles">
+        {#if selected !== mouse.active_profile}
+          <button disabled={!!busy || !mouse.profiles.find((p) => p.number === selected)?.enabled || !editable} onclick={() => activate(selected)}>{t("mouse.page.makeActive")}</button>
+        {/if}
+        <span class="metric-label" aria-hidden="true">{t("mouse.section.profile")}</span>
+        <div class="segments" role="group" aria-label={t("mouse.page.profilesLabel")}>
+          {#each mouse.profiles as profile (profile.number)}
+            {@const customName = profileName(deviceKey, profile.number)}
+            {@const name = customName || t("mouse.page.profileN", { n: profile.number })}
+            {@const said = [name, profile.number === mouse.active_profile && t("mouse.page.onMouse"), drafts[profile.number] && t("mouse.page.unsaved")].filter(Boolean).join(", ")}
+            <button class="profile" class:active={profile.number === mouse.active_profile} class:disabled={!profile.enabled}
+              aria-pressed={profile.number === selected} aria-label={said} title={said} onclick={() => selectProfile(profile.number)} disabled={!!busy}>
+              <span>{customName || profile.number}</span>{#if drafts[profile.number]}<i aria-hidden="true"></i>{/if}
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
     <div class="telemetry" aria-label={t("mouse.page.liveState")}>
       {#if battery}
         {@const low = battery.percent <= 15 && battery.state === "discharging"}
@@ -469,10 +492,7 @@
     <b>{t("mouse.page.bt.title")}</b> {t("mouse.page.bt.body", { format: info.onboard.profile_format, size: info.onboard.sector_size, model: info.model })}
   </ExperimentalNotice>
 {:else if info?.experimental && radioConfirmed}
-  <ExperimentalNotice lead={t("mouse.page.okLead")} summary={t("mouse.page.radioOk.summary")}>
-    {#snippet actions()}<TestReport mouse={info} compact />{/snippet}
-    <b>{t("mouse.page.radioOk.title")}</b> {t("mouse.page.radioOk.body", { model: info.model })}
-  </ExperimentalNotice>
+  <!-- The chip by the name says it is supported; the details are in the Profile section. -->
 {:else if info?.experimental && info.receiver}
   <ExperimentalNotice lead={t("mouse.page.expLead")} summary={t("mouse.page.expRadio.summary")}>
     {#snippet actions()}<TestReport mouse={info} compact />{/snippet}
@@ -553,26 +573,6 @@
 {/if}
 
 {#if info && mouse && draft}
-  <div class="profiles" role="group" aria-label={t("mouse.page.profilesLabel")}>
-    {#each mouse.profiles as profile (profile.number)}
-      {@const active = profile.number === mouse.active_profile}
-      {@const customName = profileName(deviceKey, profile.number)}
-      <button class="profile" class:selected={profile.number === selected} class:active class:disabled={!profile.enabled}
-        aria-pressed={profile.number === selected} onclick={() => selectProfile(profile.number)} disabled={!!busy}>
-        <strong title={customName}>{customName || t("mouse.page.profileN", { n: profile.number })}</strong>
-        <span class="marks">
-          {#if active}<Status kind="ok" label={t("mouse.page.onMouse")} title={t("mouse.page.activeTitle")} />{/if}
-          {#if editable && profile.number === selected}<span class="editing">
-            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 13l.7-3L10.500 3.200l2.300 2.300L6 12.300z" /></svg>{t("mouse.page.editing")}</span>{/if}
-          {#if drafts[profile.number]}<span class="unsaved">{t("mouse.page.unsaved")}</span>{/if}
-        </span>
-      </button>
-    {/each}
-    {#if selected !== mouse.active_profile}
-      <button disabled={!!busy || !mouse.profiles.find((p) => p.number === selected)?.enabled || !editable} onclick={() => activate(selected)}>{t("mouse.page.makeActive")}</button>
-    {/if}
-  </div>
-
   {@const current = mouse.profiles.find((p) => p.number === selected)!}
   {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 
@@ -618,6 +618,12 @@
           <ConfirmButton class="danger" disabled={!!busy || !writable} onconfirm={factory} confirmLabel={t("mouse.page.resetConfirm")}>
             {t("mouse.page.factorySettings")}
           </ConfirmButton>
+          {#if radioConfirmed}
+            <ExperimentalNotice lead={t("mouse.page.okLead")} summary={t("mouse.page.radioOk.summary")}>
+              {#snippet actions()}<TestReport mouse={info} compact />{/snippet}
+              <b>{t("mouse.page.radioOk.title")}</b> {t("mouse.page.radioOk.body", { model: info.model })}
+            </ExperimentalNotice>
+          {/if}
           <p class="muted small">
             {t("mouse.page.firmware", { versions: info.firmware.map((f) => `${f.name} ${f.version}`).join(", ") })}
             {#if info.receiver}{t("mouse.page.throughReceiver", { receiver: receiverName(info.link?.receiver_id) })}{:else if overBluetooth}{t("mouse.page.overBluetooth")}{/if}
@@ -665,38 +671,32 @@
 {/if}
 
 <style>
-  header {
-    align-items: flex-start;
-  }
+  header { padding-bottom: 0; margin-bottom: 14px; border-bottom: none; }
 
   .tight {
     gap: 4px;
   }
 
-  .profiles { display: flex; gap: 6px; }
-
+  .profiles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-right: 14px; }
+  .segments { display: flex; gap: 2px; padding: 3px; background: var(--panel); border-radius: 10px; }
   .profile {
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 2px 12px;
-    padding: 8px 12px;
-    text-align: left;
-    background: var(--panel);
-    border-color: var(--line);
-    border-radius: var(--radius);
+    position: relative;
+    min-width: 38px;
+    max-width: 130px;
+    padding: 7px 12px;
+    font-weight: 600;
+    color: var(--muted);
+    background: transparent;
+    border: none;
+    border-radius: 7px;
   }
-
-  .profile strong { max-width: 100%; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .profile.active { box-shadow: inset 0 -3px var(--ok); }
-  .profile.selected { background: var(--selection); border-color: var(--accent); }
-  .profile.disabled strong { color: var(--faint); }
-  .marks { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; }
-  .editing { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-2); }
-  .editing path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+  .profile span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .profile:hover:not(:disabled) { color: var(--text); background: var(--panel-2); }
+  .profile[aria-pressed="true"] { color: var(--accent-2); background: var(--selection); }
+  .profile.disabled span { opacity: .5; }
+  /* The one on the mouse now is underlined; one with unsaved changes has a dot. */
+  .profile.active::after { content: ""; position: absolute; inset: auto 10px 3px; height: 2px; border-radius: 1px; background: var(--ok); }
+  .profile i { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
 
   .enabled {
     gap: 6px;

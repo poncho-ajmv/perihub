@@ -68,8 +68,6 @@ export default {
   "shell.interfaceError.banner": "W oknie PeriHub wystąpił nieoczekiwany błąd: {message}. Jeśli strona przestanie odpowiadać, naciśnij Ctrl+R, by ją odświeżyć. Błąd jest też w pliku dziennika PeriHub (Ustawienia → Otwórz folder dziennika).",
   "shell.nav.label": "Strony PeriHub",
   "shell.nav.devices": "Urządzenia",
-  "shell.nav.sendReport": "Wyślij raport",
-  "shell.nav.noDevice": "Nie znaleziono urządzenia",
   "shell.status.connected": "Połączone",
   "shell.status.notSupportedYet": "Jeszcze nieobsługiwane",
   "shell.status.notOpened": "Nieotwarte",

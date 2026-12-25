@@ -68,8 +68,6 @@ export default {
   "shell.interfaceError.banner": "La ventana de PeriHub tuvo un error inesperado: {message}. Si una página deja de responder, pulsa Ctrl+R para recargarla. El error también está en el archivo de registro de PeriHub (Settings → Open log folder).",
   "shell.nav.label": "Páginas de PeriHub",
   "shell.nav.devices": "Dispositivos",
-  "shell.nav.sendReport": "Enviar un informe",
-  "shell.nav.noDevice": "Ningún dispositivo encontrado",
   "shell.status.connected": "Conectado",
   "shell.status.notSupportedYet": "Aún no compatible",
   "shell.status.notOpened": "Sin abrir",

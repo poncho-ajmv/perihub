@@ -39,7 +39,7 @@ if (query.has("side")) {
   }, 100);
 }
 
-// ?open=community: click the sidebar entry once the page is up, to show its panel in a screenshot.
+// ?open=community: click the bar's entry once the page is up, to show its panel in a screenshot.
 if (query.get("open") === "community") {
   const timer = setInterval(() => {
     const b = [...document.querySelectorAll("nav button")].find((x) => x.textContent?.trim() === "Community") as HTMLElement | undefined;

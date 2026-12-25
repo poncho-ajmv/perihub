@@ -205,7 +205,7 @@ export const answers: Record<string, unknown> = {
 };
 
 // ?devices=more: also a low battery on the mouse, an experimental Corsair mouse, an experimental Razer mouse
-// and a read-only keyboard of another brand, to look at every kind of device state in the sidebar. The
+// and a read-only keyboard of another brand, to look at every kind of device state on the first screen. The
 // screenshots of the Corsair and Razer pages of the website are taken with it.
 if (typeof location !== "undefined" && new URLSearchParams(location.search).get("devices") === "more") {
   // &quiet: no one-time prompt to send a test report, as if it had been shown already (the screenshots).

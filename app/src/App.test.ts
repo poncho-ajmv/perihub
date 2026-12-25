@@ -65,7 +65,14 @@ const ite: ReportDevice = {
 };
 
 const wait = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
-const nav = () => document.querySelector("nav") as HTMLElement;
+/** The first screen, with a card for each device. */
+const main = () => screen.getByRole("main");
+/** Opens a page from the Tools of the bar. */
+const openTool = async (name: string) => {
+  await fireEvent.click(screen.getByRole("button", { name: "Tools" }));
+  await fireEvent.click(screen.getByRole("button", { name }));
+  await wait();
+};
 
 beforeEach(() => {
   localStorage.clear();
@@ -120,7 +127,7 @@ describe("What's new", () => {
   });
 });
 
-describe("Sidebar", () => {
+describe("First screen", () => {
   it("says once that an update was installed, until the message is closed", async () => {
     calls.status = vi.fn(async () => empty());
     calls.updateJustInstalled = vi.fn(async () => "0.8.2");
@@ -183,8 +190,8 @@ describe("Sidebar", () => {
     calls.status = vi.fn(() => new Promise(() => {}));
     render(App);
     await wait();
-    expect(nav().textContent).not.toContain("Send a report");
-    expect(nav().textContent).not.toContain("Apex 3 TKL");
+    expect(main().textContent).not.toContain("Send a report");
+    expect(main().textContent).not.toContain("Apex 3 TKL");
   });
 
   // The backend answers get_status at once, with empty lists, before its first pass has looked at devices.
@@ -196,15 +203,14 @@ describe("Sidebar", () => {
       send = handler;
       return () => {};
     });
-    location.hash = "#report";
     render(App);
     await wait();
-    expect(nav().textContent).not.toContain("Send a report");
+    expect(main().textContent).not.toContain("Send a report");
     expect(screen.queryByRole("heading", { name: "Send a report for your device" })).toBeNull();
     expect(document.body.textContent).not.toContain("found no mouse or keyboard");
     send({ ...empty(), mouse_asleep: "G502 X PLUS" });
     await wait();
-    expect(nav().textContent).toContain("G502 X PLUS");
+    expect(main().textContent).toContain("G502 X PLUS");
     location.hash = "";
   });
 
@@ -212,9 +218,9 @@ describe("Sidebar", () => {
     calls.status = vi.fn(async () => empty());
     render(App);
     await wait();
-    expect(nav().textContent).toContain("Send a report");
-    expect(nav().textContent).not.toContain("Apex 3 TKL");
-    expect(nav().textContent).not.toContain("Logitech mouse");
+    expect(main().textContent).toContain("Send a report");
+    expect(main().textContent).not.toContain("Apex 3 TKL");
+    expect(main().textContent).not.toContain("Logitech mouse");
     expect(screen.getByRole("heading", { name: "Send a report for your device" })).toBeTruthy();
     expect(await screen.findByText("ITE Device")).toBeTruthy();
   });
@@ -240,19 +246,22 @@ describe("Sidebar", () => {
     calls.status = vi.fn(async () => ({ ...empty(), mouse_asleep: "G502 X PLUS" }));
     render(App);
     await wait();
-    expect(nav().textContent).toContain("G502 X PLUS");
-    expect(nav().textContent).toContain("Asleep");
-    expect(nav().textContent).not.toContain("Apex 3 TKL");
-    expect(nav().textContent).not.toContain("Send a report");
-    expect(location.hash).toBe("");
+    expect(main().textContent).toContain("G502 X PLUS");
+    expect(main().textContent).toContain("Asleep");
+    expect(main().textContent).not.toContain("Apex 3 TKL");
+    expect(main().textContent).not.toContain("Send a report");
+    await fireEvent.click(screen.getByRole("button", { name: /G502 X PLUS/ }));
+    expect(location.hash).toBe("#mouse");
+    expect(screen.getByRole("heading", { name: "Logitech G502 X PLUS" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Devices" }).getAttribute("href")).toBe("#devices");
   });
 
   it("lists a device that is there but could not be opened, with why on its page", async () => {
     calls.status = vi.fn(async () => ({ ...empty(), keyboard_error: "permission denied" }));
     render(App);
     await wait();
-    expect(nav().textContent).toContain("Apex 3 TKL");
-    expect(nav().textContent).toContain("Not opened");
+    expect(main().textContent).toContain("Apex 3 TKL");
+    expect(main().textContent).toContain("Not opened");
   });
 
   it("shows each device's state with an icon and a word, never the connected look for experimental support", async () => {
@@ -278,13 +287,13 @@ describe("Sidebar", () => {
     }));
     render(App);
     await wait();
-    const states = [...nav().querySelectorAll(".status")].map((s) => [s.getAttribute("data-kind"), s.textContent?.trim()]);
+    const states = [...main().querySelectorAll(".status")].map((s) => [s.getAttribute("data-kind"), s.textContent?.trim()]);
     expect(states).toEqual([
       ["ok", "Connected"],
       ["asleep", "Asleep"],
       ["experimental", "Experimental"],
     ]);
-    for (const s of nav().querySelectorAll(".status")) expect(s.querySelector("svg path")).toBeTruthy();
+    for (const s of main().querySelectorAll(".status")) expect(s.querySelector("svg path")).toBeTruthy();
   });
 
   // Issue #4: a POWERPLAY receiver whose mouse never answered left only "No device found".
@@ -306,8 +315,8 @@ describe("Sidebar", () => {
     calls.status = vi.fn(async () => ({ ...empty(), receivers: [receiver] }));
     render(App);
     await wait();
-    expect(nav().textContent).toContain("Logitech mouse");
-    expect(nav().textContent).not.toContain("Send a report");
+    expect(main().textContent).toContain("Logitech mouse");
+    expect(main().textContent).not.toContain("Send a report");
   });
 
   it("does not add a mouse for a Unifying receiver Linux keeps closed", async () => {
@@ -315,8 +324,8 @@ describe("Sidebar", () => {
     calls.status = vi.fn(async () => ({ ...empty(), receivers: [unifying] }));
     render(App);
     await wait();
-    expect(nav().textContent).not.toContain("Logitech mouse");
-    expect(nav().textContent).toContain("Send a report");
+    expect(main().textContent).not.toContain("Logitech mouse");
+    expect(main().textContent).toContain("Send a report");
   });
 
   it("does not add a mouse for a receiver whose devices have pages of their own", async () => {
@@ -343,8 +352,8 @@ describe("Sidebar", () => {
     calls.status = vi.fn(async () => ({ ...empty(), receivers: [bolt] }));
     render(App);
     await wait();
-    expect(nav().textContent).toContain("Logitech MX Master 3S");
-    expect(nav().textContent).not.toContain("Logitech mouse");
+    expect(main().textContent).toContain("Logitech MX Master 3S");
+    expect(main().textContent).not.toContain("Logitech mouse");
   });
 });
 
@@ -465,11 +474,11 @@ describe("Test report prompt", () => {
     expect(localStorage.getItem("perihub.confirmPrompted")).toBeNull();
   });
 
-  it("opens the wizard from the sidebar without a device picked", async () => {
+  it("opens the wizard from the tools without a device picked", async () => {
     calls.status = vi.fn(async () => ({ ...empty(), mouse: mouse(false), scanned: true }));
     render(App);
     await wait();
-    (screen.getByRole("button", { name: "Test my device" }) as HTMLButtonElement).click();
+    await openTool("Test my device");
     await wait();
     const choices = screen.getAllByRole("radio");
     expect(choices.every((el) => el.getAttribute("aria-checked") === "false")).toBe(true);
@@ -570,14 +579,17 @@ describe("Navigation", () => {
     calls.logitechLive = vi.fn(async () => ({ battery: null, dpi: null, lighting: null, host: null }));
     render(App);
     await wait();
+    click(/PRO K\/DA/);
+    await wait();
     expect(heading()).toEqual(["Logitech PRO K/DA"]);
     click(/^Settings/);
     await wait();
     expect(heading()).toEqual(["Settings"]);
-    click(/Test my device/);
-    await wait();
+    await openTool("Test my device");
     expect(heading()).toEqual(["Test my device"]);
     expect(screen.getByRole("main").textContent).toContain("Logitech PRO K/DA");
+    click(/^Devices$/);
+    await wait();
     click(/PRO K\/DA/);
     await wait();
     expect(heading()).toEqual(["Logitech PRO K/DA"]);
@@ -593,10 +605,12 @@ describe("Navigation", () => {
     calls.logitechLive = vi.fn(async () => ({ battery: null, dpi: null, lighting: null, host: null }));
     render(App);
     await wait();
-    const side = document.querySelector("nav")?.textContent ?? "";
+    const side = main().textContent ?? "";
     expect(side).toContain("Logitech PRO K/DA");
     expect(side).toContain("Not opened (typing)");
     expect(side).not.toContain("Not answering");
+    click(/PRO K\/DA/);
+    await wait();
     expect(screen.getByRole("main").textContent).toContain("PeriHub leaves it closed to protect what you type.");
     expect(screen.getByRole("main").textContent).not.toContain("not answering");
   });
@@ -612,8 +626,7 @@ describe("Navigation", () => {
     await wait();
     expect(screen.getByRole("alert").textContent).toContain("This page hit an error");
     expect(calls.logInterfaceError).toHaveBeenCalledWith(expect.stringContaining("page settings: TypeError"));
-    click(/Mouse tester/);
-    await wait();
+    await openTool("Mouse tester");
     expect(heading()).toEqual(["Mouse tester"]);
     expect(document.body.textContent).not.toContain("This page hit an error");
   });
@@ -706,6 +719,7 @@ describe("Leaving a page", () => {
     calls.status = vi.fn(async () => ({ ...empty(), g300 }));
     render(App);
     await wait();
+    await press(/Logitech G300/);
     await press("Edit");
     await fireEvent.change(document.querySelector(".editor select")!, { target: { value: "#ff0000" } });
     await wait();
@@ -713,12 +727,12 @@ describe("Leaving a page", () => {
 
   it("asks before unsaved changes are lost, and keeps them when the user stays", async () => {
     await edit();
-    await press(/Mouse tester/);
+    await openTool("Mouse tester");
     expect(title()).toBe("Logitech G300");
     await press("Keep editing");
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect((document.querySelector(".editor select") as HTMLSelectElement).value).toBe("#ff0000");
-    await press(/Mouse tester/);
+    await openTool("Mouse tester");
     await press("Discard");
     expect(title()).toBe("Mouse tester");
     // Nothing is unsaved on the next page.
@@ -731,8 +745,8 @@ describe("Leaving a page", () => {
     const before = history.length;
     render(App);
     await wait();
-    await press(/Mouse tester/);
-    await press(/Mouse tester/);
+    await openTool("Mouse tester");
+    await openTool("Mouse tester");
     await press(/^Settings/);
     expect(history.length).toBe(before + 2);
     await goTo("#tester");

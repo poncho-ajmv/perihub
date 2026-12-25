@@ -296,7 +296,7 @@ describe("a device on a receiver that PeriHub does not support", () => {
     render(Mouse, { props: { info: null, error: note, asleep: null, receivers: [bolt] } });
     await wait(0);
     expect(screen.getByText("MX Master 3S is paired with your Logi Bolt receiver.")).toBeTruthy();
-    expect(screen.getByText(/Its page in the sidebar shows what it can do/)).toBeTruthy();
+    expect(screen.getByText(/Its own page shows what it can do/)).toBeTruthy();
     expect(screen.queryByText(note)).toBeNull();
   });
 
@@ -426,8 +426,8 @@ describe("unsaved changes", () => {
     await fireEvent.click(profile(2));
     await wait(0);
     expect(firstLevel().value).toBe("800");
-    expect(profile(1).textContent).toContain("Unsaved changes");
-    expect(profile(2).textContent).not.toContain("Unsaved changes");
+    expect(profile(1).getAttribute("aria-label")).toContain("Unsaved changes");
+    expect(profile(2).getAttribute("aria-label")).not.toContain("Unsaved changes");
     expect(api.saveProfile).not.toHaveBeenCalled();
 
     await changeFirstLevel(1200);
@@ -453,7 +453,7 @@ describe("unsaved changes", () => {
     await page.rerender({ info: null, error: null, asleep: null });
     await page.rerender({ info: structuredClone(info), error: null, asleep: null });
     await wait(0);
-    expect(profile(1).textContent).not.toContain("Unsaved changes");
+    expect(profile(1).getAttribute("aria-label")).not.toContain("Unsaved changes");
   });
 });
 
@@ -744,7 +744,10 @@ describe("a tested mouse", () => {
 
   it("calls a model confirmed through its receiver supported, and keeps the box and the undo (issue #363)", async () => {
     await open({ ...info, product_id: 0x4074, model: "G305", receiver: true, experimental: true, receiver_confirmed: true });
+    expect(screen.getByText("Tested")).toBeTruthy();
+    await showSection("Profile");
     expect(screen.getByText("Confirmed through the receiver.")).toBeTruthy();
+    await showSection("DPI");
     expect(screen.queryByText("Experimental")).toBeNull();
     expect(screen.queryByText(/Experimental: saving through the receiver/)).toBeNull();
     await changeFirstLevel(1000);

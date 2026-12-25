@@ -68,8 +68,6 @@ export default {
   "shell.interfaceError.banner": "La fenêtre de PeriHub a rencontré une erreur inattendue : {message}. Si une page ne répond plus, appuyez sur Ctrl+R pour la recharger. L'erreur figure aussi dans le fichier journal de PeriHub (Paramètres → Ouvrir le dossier des journaux).",
   "shell.nav.label": "Pages de PeriHub",
   "shell.nav.devices": "Appareils",
-  "shell.nav.sendReport": "Envoyer un rapport",
-  "shell.nav.noDevice": "Aucun appareil trouvé",
   "shell.status.connected": "Connecté",
   "shell.status.notSupportedYet": "Pas encore pris en charge",
   "shell.status.notOpened": "Non ouvert",

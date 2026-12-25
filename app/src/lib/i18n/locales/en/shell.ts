@@ -68,8 +68,6 @@ export default {
   "shell.interfaceError.banner": "PeriHub's window hit an unexpected error: {message}. If a page stops responding, press Ctrl+R to reload it. The error is also in PeriHub's log file (Settings → Open log folder).",
   "shell.nav.label": "PeriHub pages",
   "shell.nav.devices": "Devices",
-  "shell.nav.sendReport": "Send a report",
-  "shell.nav.noDevice": "No device found",
   "shell.status.connected": "Connected",
   "shell.status.notSupportedYet": "Not supported yet",
   "shell.status.notOpened": "Not opened",

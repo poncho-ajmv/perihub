@@ -2,7 +2,7 @@
   // Line icons for the sidebar, drawn on a 24×24 grid.
   interface Props {
     size?: number;
-    name: "keyboard" | "mouse" | "profiles" | "settings" | "report" | "heart" | "chat" | "discord" | "issue" | "star" | "coffee" | "close" | "edit" | "dpi" | "light";
+    name: "keyboard" | "mouse" | "profiles" | "settings" | "report" | "heart" | "chat" | "discord" | "issue" | "star" | "coffee" | "close" | "back" | "down" | "gear" | "edit" | "dpi" | "light";
   }
 
   let { name, size = 20 }: Props = $props();
@@ -38,6 +38,13 @@
     <path d="M16.5 10.5h1.5a2.5 2.5 0 0 1 0 5h-1.8M8 3.5v2.5M12 3.5v2.5" />
   {:else if name === "close"}
     <path d="M6 6l12 12M18 6 6 18" />
+  {:else if name === "back"}
+    <path d="M19 12H5M11 6l-6 6 6 6" />
+  {:else if name === "gear"}
+    <circle cx="12" cy="12" r="3" />
+    <path d="M10.300 3.500h3.400l.6 2.500 1.800 1 2.400-.7 1.700 2.900-1.800 1.800v2l1.800 1.800-1.700 2.900-2.400-.7-1.800 1-.6 2.500h-3.400l-.6-2.500-1.800-1-2.400.7-1.700-2.900L5.600 13v-2L3.800 9.200l1.700-2.900 2.400.7 1.800-1z" />
+  {:else if name === "down"}
+    <path d="m6 9 6 6 6-6" />
   {:else if name === "edit"}
     <path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19z" />
     <path d="m14 6.5 3.5 3.5" />

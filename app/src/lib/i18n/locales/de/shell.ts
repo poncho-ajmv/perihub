@@ -68,8 +68,6 @@ export default {
   "shell.interfaceError.banner": "Im Fenster von PeriHub ist ein unerwarteter Fehler aufgetreten: {message}. Wenn eine Seite nicht mehr reagiert, drücke Strg+R, um sie neu zu laden. Der Fehler steht auch in der Protokolldatei von PeriHub (Einstellungen → Protokollordner öffnen).",
   "shell.nav.label": "PeriHub-Seiten",
   "shell.nav.devices": "Geräte",
-  "shell.nav.sendReport": "Bericht senden",
-  "shell.nav.noDevice": "Kein Gerät gefunden",
   "shell.status.connected": "Verbunden",
   "shell.status.notSupportedYet": "Noch nicht unterstützt",
   "shell.status.notOpened": "Nicht geöffnet",

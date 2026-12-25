@@ -68,8 +68,6 @@ export default {
   "shell.interfaceError.banner": "PeriHub penceresi beklenmeyen bir hatayla karşılaştı: {message}. Bir sayfa yanıt vermeyi bırakırsa yeniden yüklemek için Ctrl+R'ye basın. Hata PeriHub'ın günlük dosyasında da var (Ayarlar → Günlük klasörünü aç).",
   "shell.nav.label": "PeriHub sayfaları",
   "shell.nav.devices": "Cihazlar",
-  "shell.nav.sendReport": "Rapor gönder",
-  "shell.nav.noDevice": "Cihaz bulunamadı",
   "shell.status.connected": "Bağlı",
   "shell.status.notSupportedYet": "Henüz desteklenmiyor",
   "shell.status.notOpened": "Açılmadı",
