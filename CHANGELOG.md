@@ -8,8 +8,9 @@ GitHub are made from them (python3 tools/release.py notes X.Y.Z); CI checks the 
 
 ### Added
 - **Your devices on the first screen**, each with its drawing, state and battery; a click opens it and an arrow goes back. The pages are now in a bar at the top instead of the sidebar, with Test my device and the mouse tester under Tools. On the mouse page the profiles are a small switch by the name, and a confirmed model says so in a chip, with the details in its Profile section.
-- **DPI on a scale**: every level has a colour and is dragged along the scale; the one in use is shown in large.
-- **Functions of the mouse buttons in tabs**: Commands, Keys, Macros and Mouse, with a search over all of them, more commands (tabs, zoom, windows) and the button that has each one already. A key or combination is assigned by pressing it, and any function can be dragged onto a button of the drawing.
+- **DPI on a scale**: every level has a colour and is dragged along the scale, or typed. A click on the line adds one; pulled off the line, it goes away.
+- **Mouse profiles in one list**, with the games that switch to each: they are added there, without leaving the mouse.
+- **Functions of the mouse buttons in tabs**: Commands, Keys, Macros and Mouse, with a search over all of them, more commands (tabs, zoom, windows) and the button (G1, G2…) that has each one already. A key or combination is assigned by pressing it, and any function can be dragged onto a button of the drawing.
 - **Keyboard sizes**: 96% boards are drawn, Keychron boards are known by their name, and a keyboard that does not report its size asks for it instead of being drawn as full size. Each QMK keyboard has its own card.
 - **Clearer colours and fewer things at once**: on the dark theme cards stand out from the background, what is chosen is a lighter grey with the accent on its text, and the accent is kept for the main action. Settings and the mouse tester show one section at a time, as the mouse page does.
 - **A calmer mouse page**: buttons, DPI, lighting and the profile's own settings are now separate sections beside the drawing, one at a time. What a button does is chosen from a list with one click, with Copy, Paste and other commands by their name.

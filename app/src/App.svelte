@@ -591,6 +591,7 @@
             receivers={status.receivers.filter((r) => !r.direct)}
             unopened={status.mouse_unopened}
             initialTab={tab}
+            onapps={() => go("profiles")}
           />{/key}
       {:else if page === "g300"}
         <G300 info={status.g300} error={status.g300_error} />

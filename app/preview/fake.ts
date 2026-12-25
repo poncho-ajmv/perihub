@@ -198,6 +198,8 @@ export const answers: Record<string, unknown> = {
   app_read_only: false,
   app_write_log: [],
   update_available: null,
+  mouse_preview_dpi: null,
+  mouse_revert_preview: null,
   update_just_installed: null,
   app_open_release_notes: null,
   game_lighting_get: gameLighting,

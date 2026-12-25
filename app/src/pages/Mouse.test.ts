@@ -22,6 +22,10 @@ const api = vi.hoisted(() => ({
   revokeUnifyingAccess: vi.fn(),
   keyCatalog: vi.fn(),
   softMacros: vi.fn(),
+  profiles: vi.fn(),
+  setProfiles: vi.fn(),
+  installedApps: vi.fn(),
+  appIcons: vi.fn(),
 }));
 
 vi.mock("../lib/api", async (original) => ({ ...(await original<typeof import("../lib/api")>()), api }));
@@ -99,6 +103,8 @@ async function open(mouse = info, initialTab: string | undefined = "dpi") {
 }
 
 const showSection = (name: string) => fireEvent.click(within(screen.getByRole("navigation", { name: "Mouse settings" })).getByRole("button", { name }));
+/** The profiles are in a list at the top, closed until its button is clicked. */
+const openProfiles = () => fireEvent.click(screen.getByRole("button", { name: /^Profiles:/ }));
 
 function firstLevel() {
   return screen.getAllByRole("spinbutton")[0] as HTMLInputElement;
@@ -170,7 +176,8 @@ describe("pending previews", () => {
     await open();
     await changeFirstLevel(1000);
 
-    await fireEvent.click(screen.getByRole("button", { name: /Profile 2/ }));
+    if (!screen.queryByRole("group", { name: "Profiles" })) await openProfiles();
+    await fireEvent.click(screen.getByRole("button", { name: /^Profile 2/ }));
     await fireEvent.click(screen.getByRole("button", { name: "Make active" }));
     await wait(PREVIEW_WAIT);
 
@@ -182,7 +189,8 @@ describe("pending previews", () => {
     await open();
     await changeFirstLevel(1000);
 
-    await fireEvent.click(screen.getByRole("button", { name: /Profile 2/ }));
+    if (!screen.queryByRole("group", { name: "Profiles" })) await openProfiles();
+    await fireEvent.click(screen.getByRole("button", { name: /^Profile 2/ }));
     await wait(PREVIEW_WAIT);
 
     expect(api.previewDpi).not.toHaveBeenCalled();
@@ -422,6 +430,7 @@ describe("unsaved changes", () => {
 
   it("are there again after looking at another profile, and only that one is saved", async () => {
     await open();
+    await openProfiles();
     await changeFirstLevel(1000);
     await fireEvent.click(profile(2));
     await wait(0);
@@ -447,13 +456,38 @@ describe("unsaved changes", () => {
 
   it("are not carried over to a mouse that was opened again", async () => {
     const page = await open();
+    await openProfiles();
     await changeFirstLevel(1000);
     await fireEvent.click(profile(2));
     await wait(0);
     await page.rerender({ info: null, error: null, asleep: null });
     await page.rerender({ info: structuredClone(info), error: null, asleep: null });
     await wait(0);
+    await openProfiles();
     expect(profile(1).getAttribute("aria-label")).not.toContain("Unsaved changes");
+  });
+});
+
+describe("the games of a profile", () => {
+  const game = { name: "Marvel Rivals", launcher: "Steam", app: "marvel.exe", certain: true, note: null, kind: "game", exe: null, folder: null };
+  const rules = () => api.setProfiles.mock.calls.at(-1)![0];
+
+  it("names the profile after the game added to it, turns the switching on, and forgets the game when it is taken away", async () => {
+    api.profiles.mockResolvedValue({ support: { kind: "supported", desktop: "Windows" }, focused: null, recent: [], presets: [], profiles: { enabled: false, rules: [] } });
+    api.installedApps.mockResolvedValue([game]);
+    api.appIcons.mockResolvedValue({});
+    api.setProfiles.mockResolvedValue(undefined);
+    await open();
+    await openProfiles();
+    await wait(0);
+    await fireEvent.change(screen.getByRole("combobox", { name: "Add an app" }), { target: { value: "marvel.exe" } });
+    await wait(0);
+    expect(rules()).toEqual({ enabled: true, rules: [expect.objectContaining({ app: "marvel.exe", name: "Marvel Rivals", mouse_profile: 1 })] });
+    expect(screen.getByRole("button", { name: "Profiles: Marvel Rivals" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Remove: Marvel Rivals" }));
+    await wait(0);
+    expect(rules().rules).toEqual([]);
+    api.profiles.mockReset();
   });
 });
 
@@ -488,7 +522,8 @@ describe("enabling and disabling profiles", () => {
   it("puts the box back when the mouse refuses the change", async () => {
     api.setProfileEnabled.mockRejectedValue("at least one profile must stay enabled");
     await open(info, "profile");
-    await fireEvent.click(screen.getByRole("button", { name: /Profile 2/ }));
+    if (!screen.queryByRole("group", { name: "Profiles" })) await openProfiles();
+    await fireEvent.click(screen.getByRole("button", { name: /^Profile 2/ }));
     const box = screen.getByRole("checkbox", { name: "Enabled" }) as HTMLInputElement;
     expect(box.checked).toBe(true);
     await fireEvent.click(box);
@@ -505,7 +540,8 @@ describe("enabling and disabling profiles", () => {
       return next;
     });
     await open(info, "profile");
-    await fireEvent.click(screen.getByRole("button", { name: /Profile 2/ }));
+    if (!screen.queryByRole("group", { name: "Profiles" })) await openProfiles();
+    await fireEvent.click(screen.getByRole("button", { name: /^Profile 2/ }));
     const box = screen.getByRole("checkbox", { name: "Enabled" }) as HTMLInputElement;
     await fireEvent.click(box);
     await wait(0);
@@ -745,7 +781,7 @@ describe("a tested mouse", () => {
   it("calls a model confirmed through its receiver supported, and keeps the box and the undo (issue #363)", async () => {
     await open({ ...info, product_id: 0x4074, model: "G305", receiver: true, experimental: true, receiver_confirmed: true });
     expect(screen.getByText("Tested")).toBeTruthy();
-    await showSection("Profile");
+    await openProfiles();
     expect(screen.getByText("Confirmed through the receiver.")).toBeTruthy();
     await showSection("DPI");
     expect(screen.queryByText("Experimental")).toBeNull();
@@ -769,7 +805,7 @@ describe("a tested mouse", () => {
     await open({ ...info, product_id: 0xc08d, model: "G502 HERO Wireless", receiver: true, experimental: true });
     expect(screen.getByText(/Experimental: saving through the receiver/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send test report" })).toBeTruthy();
-    await showSection("Profile");
+    await openProfiles();
     expect((screen.getAllByRole("checkbox", { name: "Enabled" })[0] as HTMLInputElement).disabled).toBe(true);
     await showSection("DPI");
     await changeFirstLevel(1000);
@@ -801,7 +837,7 @@ describe("a tested mouse", () => {
     expect(screen.getByText(/Experimental: saving over Bluetooth/)).toBeTruthy();
     expect(screen.queryByText(/Read-only over Bluetooth/)).toBeNull();
     expect(screen.getByRole("button", { name: "Send test report" })).toBeTruthy();
-    await showSection("Profile");
+    await openProfiles();
     expect((screen.getAllByRole("checkbox", { name: "Enabled" })[0] as HTMLInputElement).disabled).toBe(true);
     await showSection("DPI");
     await changeFirstLevel(1000);
@@ -1099,7 +1135,7 @@ describe("a read-only mouse without lights (G502 X)", () => {
     await open(readOnly, "profile");
     const input = screen.getByRole("textbox", { name: "Name for Profile 1" });
     await fireEvent.input(input, { target: { value: "FPS" } });
-    expect(screen.getByText("FPS")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Profiles: FPS" })).toBeTruthy();
     expect(api.saveProfile).not.toHaveBeenCalled();
     localStorage.clear();
   });

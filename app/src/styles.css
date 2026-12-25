@@ -612,3 +612,21 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; 
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; border: 3px solid var(--bg); }
 ::-webkit-scrollbar-thumb:hover { background: var(--line-hover); }
+
+/* The editor of a device's section: a panel of one height in every section, and what it changes beside it. */
+.workbench { --bench: max(410px, calc(100vh - 280px)); display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 14px 28px; align-items: start; }
+.workbench > .side { box-sizing: border-box; min-width: 0; height: var(--bench); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; padding: 20px 20px 12px; background: var(--panel); border-radius: 14px; }
+.workbench > .side section { display: flex; flex-direction: column; gap: 14px; }
+.workbench > .side section + section { margin-top: 32px; }
+.workbench > .side h2 { font-size: 20px; }
+.workbench > .stage { display: flex; flex-direction: column; justify-content: center; gap: 16px; min-width: 0; min-height: var(--bench); }
+.workbench .switches { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 20px; }
+/* A list of choices: what it is at the left, what has it already at the right. */
+.workbench .rows { display: flex; flex-direction: column; }
+.workbench .line { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 8px 2px; font-size: 14px; font-weight: 500; line-height: 1.25; text-align: left; background: transparent; border: 0 solid var(--line); border-bottom-width: 1px; border-radius: 0; }
+.workbench .line:hover:not(:disabled) { background: transparent; border-color: var(--text); }
+.workbench .line.on, .workbench .line.on:hover:not(:disabled) { color: var(--accent-2); border-color: var(--accent); }
+.workbench .line .used { flex: none; margin-left: auto; font-size: 13px; font-weight: 600; }
+/* The room of a bigger window goes to what is edited. */
+@media (min-width: 1500px) { .workbench { grid-template-columns: 380px minmax(0, 1fr); } }
+@media (max-width: 1100px) { .workbench { grid-template-columns: 290px minmax(0, 1fr); column-gap: 16px; } .workbench > .side { padding: 16px 16px 8px; } }

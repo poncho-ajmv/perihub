@@ -78,6 +78,9 @@
     }
   }
 
+  /** The number G HUB gives a button, short beside what it does: its place in the profile (seen on a G502 X). */
+  const code = (button: number) => `G${button + 1}`;
+
   function pick(button: number) {
     picked = button;
     // In a narrow window the editor is under the drawing, maybe out of sight.
@@ -115,28 +118,29 @@
         aria-pressed={spot.button === shown} onclick={() => pick(spot.button)}
         onpointerenter={() => (hovered = spot.button)} onpointerleave={() => (hovered = null)}>
         <strong title={name === action ? action : `${name}: ${action}`}>{action}</strong>
-        <!-- The line to the drawing says which button it is: the name is for the picked one, and for screen readers. -->
-        {#if name !== action}<span class:heard={spot.at && !fromSide && spot.button !== shown} title={name}>{name}</span>{/if}
+        <!-- The line to the drawing says which button it is: its name is for screen readers. -->
+        <span aria-hidden="true">{code(spot.button)}</span>
+        {#if name !== action}<span class="heard">{name}</span>{/if}
       </button>
     {/each}
   </div>
 {/snippet}
 
-<div class="bench">
+<div class="workbench">
   <div class="side" bind:this={side}>
     {#if children}
       <fieldset disabled={readOnly}>{@render children()}</fieldset>
     {:else}
       <fieldset disabled={readOnly}>
         <section>
-          <div>
-            <h2>{mouseButtonName(info.product_id, shown)}</h2>
-            {#if list[shown] && describe(list[shown]) !== mouseButtonName(info.product_id, shown)}<p class="does">{describe(list[shown])}</p>{/if}
+          <div class="head">
+            <h2 class="grow">{t("mouse.assign.title")}</h2>
+            <span class="target" title={mouseButtonName(info.product_id, shown)}>{code(shown)}<span class="heard">{mouseButtonName(info.product_id, shown)}</span></span>
           </div>
           {#if list[shown]}{#key shown + layer}
             <ButtonActionEditor action={list[shown]} {keys} {library} {macroSpace} softMacros={soft?.macros ?? []} onsoftsaved={refreshSoft}
               name={mouseButtonName(info.product_id, shown)} allowDisabledHint={layer === "gshift"} ondrag={(a) => (dragged = a)}
-              assigned={list.map((a, i) => ({ name: mouseButtonName(info.product_id, i), action: a }))} onchange={(a) => update(shown, a)} />
+              assigned={list.map((a, i) => ({ name: code(i), action: a }))} onchange={(a) => update(shown, a)} />
           {/key}{/if}
         </section>
       </fieldset>
@@ -178,11 +182,10 @@
 <style>
   fieldset { border: none; margin: 0; min-width: 0; padding: 0; }
 
-  .bench { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 14px 28px; align-items: start; }
+  .head { display: flex; align-items: center; }
+  .target { padding: 3px 10px; font-size: 14px; font-weight: 700; color: var(--accent-2); background: var(--selection); border-radius: var(--radius-sm); }
 
-  .stage { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .view { display: grid; grid-template-columns: minmax(0, 200px) auto minmax(0, 200px); justify-content: center; }
-  .switches { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 20px; }
   .switches p { flex-basis: 100%; text-align: center; }
 
   /* Over the straight end of each line, inside the drawing's own margin. */
@@ -199,7 +202,9 @@
     max-height: 52px;
     padding: 2px 2px 5px;
     display: flex;
-    flex-direction: column;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
     background: transparent;
     border: 0 solid var(--line-strong);
     border-bottom-width: 1px;
@@ -208,33 +213,26 @@
     text-align: left;
   }
 
-  .right .label { text-align: right; }
+  .right .label { flex-direction: row-reverse; text-align: right; }
   .label:hover:not(:disabled) { background: transparent; border-color: var(--muted); }
   .label strong { font-size: 14px; font-weight: 600; }
-  .label span { font-size: 12px; font-weight: 400; color: var(--faint); }
-  .label strong, .label span {
+  .label span { flex: none; font-size: 13px; font-weight: 600; color: var(--faint); }
+  .label.on span { color: var(--accent-2); }
+  .label strong {
     overflow: hidden;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
   }
-  .label strong + span { -webkit-line-clamp: 1; line-clamp: 1; }
-  .label .heard { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .heard { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .label.off strong { color: var(--faint); font-weight: 500; }
   .label.on, .label.over, .label.on:hover:not(:disabled) { border-color: var(--accent); }
   .label.on strong { color: var(--accent-2); }
 
-  /* A long list scrolls by itself: the mouse stays in sight. */
-  .side { min-width: 0; max-height: max(410px, calc(100vh - 280px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; padding: 16px 16px 0; background: var(--panel); border-radius: 14px; }
-  .side :global(section) { display: flex; flex-direction: column; gap: 14px; }
-  .side :global(section + section) { margin-top: 28px; }
-  .side :global(h2) { font-size: 16px; }
-  .does { margin-top: 2px; font-size: 13px; color: var(--accent-2); }
   .warn { color: var(--warn); }
 
   /* The room of a bigger window goes to the mouse. */
-  @media (min-width: 1500px) and (min-height: 940px) { .view { zoom: 1.2; } .bench { grid-template-columns: 380px minmax(0, 1fr); } }
-  @media (max-width: 1300px) { .bench { grid-template-columns: 270px minmax(0, 1fr); column-gap: 14px; } }
+  @media (min-width: 1500px) and (min-height: 940px) { .view { zoom: 1.2; } }
   @media (max-width: 1100px) { .view { zoom: 0.85; } }
 </style>

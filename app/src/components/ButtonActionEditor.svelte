@@ -2,6 +2,7 @@
   import { t } from "../lib/i18n/index.svelte";
   import { api, errorText, type ButtonAction, type KeyInfo, type Macro, type SoftwareMacro } from "../lib/api";
   import { COMMANDS, commandOf, CONSUMER_KEYS, keyLabel, MODIFIERS, MOUSE_CLICKS, SPECIAL_FUNCTIONS } from "../lib/keys";
+  import Icon from "./Icon.svelte";
   import { macroSummary, recordedStep, softSummary, type MacroSource } from "../lib/macros";
 
   interface Props {
@@ -50,7 +51,8 @@
   );
   const media = $derived<Choice[]>(CONSUMER_KEYS.map((c) => ({ label: c.label, on: action.type === "consumer" && action.usage === c.usage, action: { type: "consumer", usage: c.usage } })));
   const clicks = $derived<Choice[]>(MOUSE_CLICKS.map((c) => ({ label: c.label, on: action.type === "mouse" && action.button === c.button, action: { type: "mouse", button: c.button } })));
-  const functions = $derived<Choice[]>(SPECIAL_FUNCTIONS.map((f) => ({ label: f.label, on: action.type === "special" && action.function === f.value, action: { type: "special", function: f.value } })));
+  const functions = $derived<Choice[]>([...SPECIAL_FUNCTIONS.map((f): Choice => ({ label: f.label, on: action.type === "special" && action.function === f.value, action: { type: "special", function: f.value } })),
+    { label: t("mouse.action.disabled"), on: action.type === "disabled", action: { type: "disabled" } }]);
   const softChoices = $derived<Choice[]>(softMacros.map((m) => ({ label: `${m.name}: ${softSummary(m)}`, on: soft === m, action: { type: "key", modifiers: 0, key: m.key } })));
   const macroChoices = $derived<Choice[]>(library.map((m) => ({ label: macroSummary(m.content),
     on: action.type === "macro" && JSON.stringify(action.content) === JSON.stringify(m.content), action: { type: "macro", sector: 0, offset: 0, content: m.content } })));
@@ -158,37 +160,39 @@
 {#snippet choices(list: Choice[])}
   <div class="rows">
     {#each list as c, i (i)}
-      {@const by = usedBy(c.action)}
-      {@const used = by === c.label ? "" : by}
-      <button class="line" class:on={c.on} aria-pressed={c.on} aria-label={c.label} title={used} draggable={ondrag ? "true" : undefined}
+      <button class="line" class:on={c.on} aria-pressed={c.on} aria-label={c.label} draggable={ondrag ? "true" : undefined}
         ondragstart={(e) => { e.dataTransfer?.setData("text/plain", c.label); ondrag?.(c.action); }} ondragend={() => ondrag?.(null)}
         onclick={() => choose(c)}>
         {#if c.keys}<span class="keys">{c.keys}</span>{/if}
         <span class="what" class:second={c.keys}>{c.label}</span>
-        <span class="used">{used}</span>
+        <span class="used">{usedBy(c.action)}</span>
       </button>
     {/each}
   </div>
 {/snippet}
 
+{#snippet group(title: string, list: Choice[])}
+  <details open><summary>{title}<Icon name="down" size={16} /></summary>{@render choices(list)}</details>
+{/snippet}
+
 <div class="find">
-  <input type="search" bind:value={query} placeholder={t("mouse.assign.search")} aria-label={t("mouse.assign.search")} />
   <div class="tabs">
     {#each TABS as x (x.id)}
       <button class:active={!query && tab === x.id} aria-pressed={!query && tab === x.id} onclick={() => { query = ""; opened = x.id; }}>{x.label}</button>
     {/each}
   </div>
+  {#if ondrag}<p class="muted small">{t("mouse.assign.hint")}</p>{/if}
+  <label class="search"><Icon name="search" size={16} />
+    <input type="search" bind:value={query} placeholder={t("mouse.assign.search")} aria-label={t("mouse.assign.search")} /></label>
 </div>
+{#if action.type === "disabled" && allowDisabledHint}<p class="muted small">{t("mouse.action.gshiftNothing")}</p>{/if}
 
 {#if query.trim()}
   {#if found.length}{@render choices(found)}{:else}<p class="muted small">{t("mouse.assign.none")}</p>{/if}
 {:else if tab === "command"}
-  <h3>{t("mouse.assign.editing")}</h3>
-  {@render choices(commands.filter((c) => !c.window))}
-  <h3>{t("mouse.assign.windows")}</h3>
-  {@render choices(commands.filter((c) => c.window))}
-  <h3>{t("mouse.action.media")}</h3>
-  {@render choices(media)}
+  {@render group(t("mouse.assign.editing"), commands.filter((c) => !c.window))}
+  {@render group(t("mouse.assign.windows"), commands.filter((c) => c.window))}
+  {@render group(t("mouse.action.media"), media)}
   {#if action.type === "consumer" && !CONSUMER_KEYS.some((c) => c.usage === action.usage)}
     <span class="muted small">{t("mouse.action.code", { code: action.usage.toString(16) })}</span>
   {/if}
@@ -227,17 +231,9 @@
     {#if soft}<button class="tiny" onclick={() => soft && (editingSoft = JSON.parse(JSON.stringify(soft)))}>{t("mouse.action.edit")}</button>{/if}
   </div>
 {:else}
-  <h3>{t("mouse.g300.fn.mouse")}</h3>
-  {@render choices(clicks)}
-  <h3>{t("mouse.action.special")}</h3>
-  {@render choices(functions)}
+  {@render group(t("mouse.g300.fn.mouse"), clicks)}
+  {@render group(t("mouse.action.special"), functions)}
 {/if}
-
-<div class="foot">
-  {@render choice({ label: t("mouse.action.disabled"), on: action.type === "disabled", action: { type: "disabled" } })}
-  {#if action.type === "disabled" && allowDisabledHint}<span class="muted small">{t("mouse.action.gshiftNothing")}</span>{/if}
-  {#if ondrag}<span class="muted small">{t("mouse.assign.hint")}</span>{/if}
-</div>
 
 {#if softError}<div class="notice error" role="alert">{softError}</div>{/if}
 
@@ -255,25 +251,25 @@
 {/if}
 
 <style>
-  /* Search and tabs stay in sight while a long list scrolls under them. */
-  .find { position: sticky; top: 0; z-index: 1; display: flex; flex-direction: column; gap: 10px; padding-bottom: 6px; background: var(--panel); }
-  .find input { width: 100%; }
-  .tabs { display: flex; border-bottom: 1px solid var(--line); }
-  .tabs button { flex: 1 1 auto; padding: 7px 4px; font-size: 13px; color: var(--muted); background: transparent; border: 0 solid transparent; border-bottom-width: 2px; border-radius: 0; }
-  .tabs button:hover { color: var(--text); }
-  .tabs .active { color: var(--accent-2); border-color: var(--accent); }
+  /* Tabs and search stay in sight while a long list scrolls under them. */
+  .find { position: sticky; top: -20px; z-index: 1; display: flex; flex-direction: column; gap: 12px; margin-top: -4px; padding: 4px 0; background: var(--panel); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+  .tabs button { padding: 4px 0; font-size: 14px; font-weight: 600; color: var(--muted); background: transparent; border: 0 solid transparent; border-bottom-width: 2px; border-radius: 0; }
+  .tabs button:hover:not(:disabled) { color: var(--text); background: transparent; border-color: transparent; }
+  .tabs .active, .tabs .active:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
+  .search { display: flex; align-items: center; gap: 8px; color: var(--muted); border-bottom: 1px solid var(--line-hover); }
+  .search:focus-within { color: var(--text); border-color: var(--accent); }
+  .search input, .search input:focus-visible { flex: 1; min-width: 0; padding: 8px 0; background: transparent; border: 0; outline: none; box-shadow: none; }
 
-  h3 { margin: 4px 0 -6px; font-size: 12px; font-weight: 500; color: var(--faint); }
-  .rows { display: flex; flex-direction: column; }
+  summary { display: flex; align-items: center; justify-content: space-between; padding: 6px 2px; font-weight: 700; cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  details[open] summary :global(svg) { transform: rotate(180deg); }
+  h3 { margin: 4px 0 -6px; font-size: 14px; font-weight: 700; }
   .rows:empty { display: none; }
-  .line { display: flex; align-items: baseline; gap: 10px; padding: 9px 8px; font-size: 13px; font-weight: 500; line-height: 1.25; text-align: left; background: transparent; border: 0 solid var(--line); border-bottom-width: 1px; border-radius: 0; }
-  .line:hover:not(:disabled) { background: var(--panel-2); border-color: var(--line-strong); }
-  .line.on { color: var(--accent-2); background: var(--selection); border-color: var(--accent); }
-  .keys { flex: 0 0 42%; }
+  .keys { flex: 0 0 45%; }
   .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .what.second { color: var(--muted); }
+  .what.second { font-weight: 400; color: var(--muted); }
   .on .what.second { color: inherit; }
-  .used { flex: 0 1 auto; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--accent-2); }
   .choice { min-width: 0; padding: 7px 10px; font-size: 13px; font-weight: 500; line-height: 1.25; text-align: left; overflow-wrap: anywhere; background: var(--panel-2); border-color: transparent; }
   .choice:hover:not(:disabled) { background: var(--panel-3); border-color: var(--line-strong); }
   .choice.on { background: var(--selection); color: var(--accent-2); border-color: var(--accent); }
@@ -285,5 +281,4 @@
   .caps { display: flex; flex-wrap: wrap; gap: 5px; }
   .caps .choice { min-width: 34px; padding: 6px 8px; text-align: center; }
 
-  .foot { position: sticky; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-top: 12px; background: var(--panel); border-top: 1px solid var(--line); }
 </style>

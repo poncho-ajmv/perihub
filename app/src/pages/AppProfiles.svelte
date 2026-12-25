@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import Icon from "../components/Icon.svelte";
-  import { appList, saveAppList } from "../lib/appList.svelte";
+  import { appList, ruleFor, saveAppList } from "../lib/appList.svelte";
   import { copyText } from "../lib/clipboard";
   import { api, debounce, errorText, type AppKind, type AppProfiles, type AppRule, type DeviceStatus, type InstalledGame, type ProfilesInfo } from "../lib/api";
   import { t } from "../lib/i18n/index.svelte";
@@ -164,14 +164,11 @@
   const kinds = $derived(ORDER.filter((k) => free.some((a) => a.kind === k) || profiles.rules.some((r) => kindOf(r) === k)));
   const last = $derived(recentApps[0]);
 
-  /** What a rule keeps of an installed app. */
-  const keep = (a: InstalledGame) => ({ app: a.app, name: a.name, kind: a.kind, path: a.exe ?? undefined, folder: a.folder ?? undefined });
-
   function assign(app: string, mouse_profile: number | null) {
     const i = ruleOf(app);
     const found = installed(app);
     if (i >= 0) profiles.rules[i].mouse_profile = mouse_profile;
-    else profiles.rules.push({ ...(found ? keep(found) : { app }), lighting: null, mouse_profile });
+    else profiles.rules.push({ ...(found ? ruleFor(found) : { app }), lighting: null, mouse_profile });
     changed();
   }
 
@@ -186,7 +183,7 @@
     try {
       const chosen = await api.chooseApp();
       if (!chosen) return;
-      Object.assign(rule, keep(chosen));
+      Object.assign(rule, ruleFor(chosen));
       loadIcons([chosen.app]);
       changed();
     } catch (e) {

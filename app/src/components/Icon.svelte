@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type IconName = "keyboard" | "mouse" | "profiles" | "settings" | "report" | "heart" | "chat" | "discord" | "issue" | "star" | "coffee" | "close" | "back" | "down" | "gear" | "edit" | "dpi" | "light" | "palette" | "power" | "lock" | "pulse" | "info";
+  export type IconName = "keyboard" | "mouse" | "profiles" | "settings" | "report" | "heart" | "chat" | "discord" | "issue" | "star" | "coffee" | "close" | "back" | "down" | "gear" | "edit" | "dpi" | "light" | "palette" | "power" | "lock" | "pulse" | "info" | "search";
 </script>
 
 <script lang="ts">
@@ -40,6 +40,9 @@
   {:else if name === "coffee"}
     <path d="M4.5 9h12v5.5a4.5 4.5 0 0 1-4.5 4.5h-3a4.5 4.5 0 0 1-4.5-4.5z" />
     <path d="M16.5 10.5h1.5a2.5 2.5 0 0 1 0 5h-1.8M8 3.5v2.5M12 3.5v2.5" />
+  {:else if name === "search"}
+    <circle cx="10.5" cy="10.5" r="6.500" />
+    <path d="m15.500 15.500 5 5" />
   {:else if name === "close"}
     <path d="M6 6l12 12M18 6 6 18" />
   {:else if name === "back"}
