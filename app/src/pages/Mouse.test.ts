@@ -91,11 +91,14 @@ const state = (): MouseState => ({
 const PREVIEW_WAIT = 300;
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
-async function open(mouse = info) {
-  const page = render(Mouse, { props: { info: mouse, error: null, asleep: null } });
+/** Most of these tests change the DPI: the page opens there, unless they say another section. */
+async function open(mouse = info, initialTab: string | undefined = "dpi") {
+  const page = render(Mouse, { props: { info: mouse, error: null, asleep: null, initialTab } });
   await wait(0);
   return page;
 }
+
+const showSection = (name: string) => fireEvent.click(within(screen.getByRole("navigation", { name: "Mouse settings" })).getByRole("button", { name }));
 
 function firstLevel() {
   return screen.getAllByRole("spinbutton")[0] as HTMLInputElement;
@@ -484,7 +487,7 @@ describe("a new device status", () => {
 describe("enabling and disabling profiles", () => {
   it("puts the box back when the mouse refuses the change", async () => {
     api.setProfileEnabled.mockRejectedValue("at least one profile must stay enabled");
-    await open();
+    await open(info, "profile");
     await fireEvent.click(screen.getByRole("button", { name: /Profile 2/ }));
     const box = screen.getByRole("checkbox", { name: "Enabled" }) as HTMLInputElement;
     expect(box.checked).toBe(true);
@@ -501,7 +504,7 @@ describe("enabling and disabling profiles", () => {
       next.profiles[1].enabled = false;
       return next;
     });
-    await open();
+    await open(info, "profile");
     await fireEvent.click(screen.getByRole("button", { name: /Profile 2/ }));
     const box = screen.getByRole("checkbox", { name: "Enabled" }) as HTMLInputElement;
     await fireEvent.click(box);
@@ -605,7 +608,7 @@ describe("a memory format nobody has tested", () => {
   });
 
   it("asks before a factory reset too", async () => {
-    await open(firstTime(0xc080));
+    await open(firstTime(0xc080), "profile");
     await fireEvent.click(screen.getByRole("button", { name: "Factory settings" }));
     await fireEvent.click(screen.getByRole("button", { name: "Reset this profile?" }));
     await wait(0);
@@ -615,7 +618,7 @@ describe("a memory format nobody has tested", () => {
   });
 
   it("does not enable or disable profiles", async () => {
-    await open(experimental);
+    await open(experimental, "profile");
     const enabled = screen.getAllByRole("checkbox", { name: "Enabled" }) as HTMLInputElement[];
     expect(enabled.every((c) => c.disabled)).toBe(true);
   });
@@ -763,7 +766,9 @@ describe("a tested mouse", () => {
     await open({ ...info, product_id: 0xc08d, model: "G502 HERO Wireless", receiver: true, experimental: true });
     expect(screen.getByText(/Experimental: saving through the receiver/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send test report" })).toBeTruthy();
+    await showSection("Profile");
     expect((screen.getAllByRole("checkbox", { name: "Enabled" })[0] as HTMLInputElement).disabled).toBe(true);
+    await showSection("DPI");
     await changeFirstLevel(1000);
     await fireEvent.click(screen.getByRole("button", { name: "Save to mouse" }));
     await wait(0);
@@ -793,7 +798,9 @@ describe("a tested mouse", () => {
     expect(screen.getByText(/Experimental: saving over Bluetooth/)).toBeTruthy();
     expect(screen.queryByText(/Read-only over Bluetooth/)).toBeNull();
     expect(screen.getByRole("button", { name: "Send test report" })).toBeTruthy();
+    await showSection("Profile");
     expect((screen.getAllByRole("checkbox", { name: "Enabled" })[0] as HTMLInputElement).disabled).toBe(true);
+    await showSection("DPI");
     await changeFirstLevel(1000);
     await fireEvent.click(screen.getByRole("button", { name: "Save to mouse" }));
     await wait(0);
@@ -1065,26 +1072,27 @@ describe("a read-only mouse without lights (G502 X)", () => {
 
   it("shows the Lighting section on a mouse with LED zones", async () => {
     await open({ ...readOnly, led_zones: [{ index: 0, location: 1, effects: [0, 1], feature: 0x8070, slot: 0 }] });
+    await showSection("Lighting");
     expect(screen.getByRole("heading", { name: "Lighting" })).toBeTruthy();
   });
 
   it("lets you look at the G-Shift layer even though the controls are disabled", async () => {
     withGShift();
-    await open(readOnly);
+    await open(readOnly, "buttons");
     const gshift = screen.getByRole("button", { name: "G-Shift" }) as HTMLButtonElement;
     expect(gshift.disabled).toBe(false);
     await fireEvent.click(gshift);
     expect(screen.getByText(/Functions used while you hold/)).toBeTruthy();
     expect(screen.queryByText(/No button has the G-Shift function/)).toBeNull();
     // The editors stay disabled.
-    const editors = screen.getAllByRole("combobox") as HTMLSelectElement[];
+    const editors = [screen.getByRole("button", { name: "Media key" }), screen.getByRole("button", { name: "Disabled" })];
     expect(editors.length).toBeGreaterThan(0);
     expect(editors.every((e) => e.matches(":disabled"))).toBe(true);
   });
 
   it("lets you set an in-app profile name without writing to the mouse", async () => {
     localStorage.clear();
-    await open(readOnly);
+    await open(readOnly, "profile");
     const input = screen.getByRole("textbox", { name: "Name for Profile 1" });
     await fireEvent.input(input, { target: { value: "FPS" } });
     expect(screen.getByText("FPS")).toBeTruthy();
@@ -1112,5 +1120,43 @@ describe("Mouse polling rate when 0x8060 omits the profile's saved rate (issue #
     await fireEvent.click(screen.getByRole("button", { name: "Save to mouse" }));
     await wait(0);
     expect(api.saveProfile).toHaveBeenCalledWith(1, expect.objectContaining({ report_rate_ms: 1, dpi_levels: [850, 1600] }));
+  });
+});
+
+describe("the sections of the page", () => {
+  const catalog = () => {
+    api.keyCatalog.mockResolvedValue({ targets: [{ usage: 0x06, name: "C" }, { usage: 0x28, name: "Enter" }] });
+    api.softMacros.mockResolvedValue(null);
+  };
+
+  it("opens on the buttons, and a change stays when another section is shown", async () => {
+    catalog();
+    await open(info, "");
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Right click" }));
+    await showSection("DPI");
+    await changeFirstLevel(1000);
+    await showSection("Buttons");
+    await fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    // Its label beside the drawing, and the choice in the list.
+    expect(screen.getAllByRole("button", { name: "Left click" }).map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "true"]);
+  });
+
+  it("looking at a group of functions changes nothing, and a command is saved as its keys", async () => {
+    catalog();
+    api.mouseState.mockImplementation(async () => {
+      const s = state();
+      for (const p of s.profiles) p.settings.buttons = [{ type: "mouse", button: 1 }, { type: "mouse", button: 1 }];
+      return s;
+    });
+    await open(info, "buttons");
+    const save = screen.getByRole("button", { name: "Save to mouse" }) as HTMLButtonElement;
+    await fireEvent.click(screen.getByRole("button", { name: "Media key" }));
+    expect(save.disabled).toBe(true);
+    await fireEvent.click(screen.getByRole("button", { name: "Commands" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await fireEvent.click(save);
+    await wait(0);
+    expect(api.saveProfile.mock.calls[0][1].buttons).toEqual([{ type: "key", modifiers: 1, key: 6 }, { type: "mouse", button: 1 }]);
   });
 });

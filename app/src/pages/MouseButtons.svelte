@@ -4,7 +4,7 @@
   import {
     api, type ButtonAction, type KeyInfo, type MouseInfo, type MouseProfile, type ProfileSettings, type SoftMacrosInfo,
   } from "../lib/api";
-  import { CONSUMER_KEYS, keyLabel, MODIFIERS, MOUSE_CLICKS, mouseButtonName, SPECIAL_FUNCTIONS } from "../lib/keys";
+  import { commandOf, CONSUMER_KEYS, keyLabel, MODIFIERS, MOUSE_CLICKS, mouseButtonName, SPECIAL_FUNCTIONS } from "../lib/keys";
   import { place, type Spot } from "../lib/mouseLabels";
   import MouseDrawing, { sideButtons } from "../components/MouseDrawing.svelte";
   import { profileLights } from "../lib/mouseLights";
@@ -23,7 +23,7 @@
     macroSpace: number;
     /** The controls are disabled; the Normal / G-Shift switch still works, to look at the G-Shift layer. */
     readOnly?: boolean;
-    /** What goes under the button's editor, beside the drawing. */
+    /** The settings beside the drawing, in place of those of its buttons. */
     children?: Snippet;
   }
 
@@ -69,7 +69,7 @@
   function describe(a: ButtonAction): string {
     switch (a.type) {
       case "mouse": return MOUSE_CLICKS.find((c) => c.button === a.button)?.label ?? String(a.button);
-      case "key": return [...MODIFIERS.filter((m) => a.modifiers & m.bit).map((m) => m.label), keyLabel(a.key)].join(" + ");
+      case "key": return commandOf(a.modifiers, a.key)?.label ?? [...MODIFIERS.filter((m) => a.modifiers & m.bit).map((m) => m.label), keyLabel(a.key)].join(" + ");
       case "consumer": return CONSUMER_KEYS.find((c) => c.usage === a.usage)?.label ?? t("mouse.action.media");
       case "special": return SPECIAL_FUNCTIONS.find((f) => f.value === a.function)?.label ?? a.function;
       case "macro": return macroSummary(a.content);
@@ -92,7 +92,7 @@
 
 {#snippet labels(side: "left" | "right")}
   <div class="labels {side}">
-    {#each spots.filter((s) => s.side === side) as spot (spot.button)}
+    {#each spots.filter((s) => s.side === side && list[s.button]) as spot (spot.button)}
       {@const name = mouseButtonName(info.product_id, spot.button)}
       {@const action = describe(list[spot.button])}
       <button style="top: {spot.y}px" class="label" class:on={spot.button === shown} class:off={list[spot.button].type === "disabled"}
@@ -107,90 +107,92 @@
 {/snippet}
 
 <div class="bench">
-  {#if showLayers}
-    <div class="layers">
-      <div class="segmented">
-        <button class:active={layer === "normal"} onclick={() => (layer = "normal")}>{t("mouse.buttons.normal")}</button>
-        <button class:active={layer === "gshift"} onclick={() => (layer = "gshift")} title={GLOSSARY.gshift}>G-Shift</button>
-      </div>
-      {#if layer === "gshift"}
-        <span class="muted small">{t("mouse.buttons.gshiftHint")}
-          {#if !hasGShiftButton}<b class="warn">{t("mouse.buttons.noGshift")}</b>{/if}</span>
-      {/if}
-    </div>
-  {/if}
-  <div class="view">
-    {@render labels("left")}
-    <MouseDrawing productId={info.product_id} count={list.length} side={fromSide} lights={profileLights(info.product_id, info.led_zones, settings.leds)} bind:spots selected={shown} {hovered} onpick={pick} onhover={(n) => (hovered = n)} />
-    {@render labels("right")}
-    {#if beside.length > 0}
-      <div class="segmented angle">
-        <button class:active={!fromSide} aria-pressed={!fromSide} onclick={() => fromSide && (picked = 0)}>{t("mouse.buttons.fromTop")}</button>
-        <button class:active={fromSide} aria-pressed={fromSide} onclick={() => fromSide || (picked = beside[0])}>{t("mouse.buttons.fromSide")}</button>
-      </div>
+  <div class="side" bind:this={side}>
+    {#if children}
+      <fieldset disabled={readOnly}>{@render children()}</fieldset>
+    {:else}
+      <fieldset disabled={readOnly}>
+        <section>
+          <h2>{mouseButtonName(info.product_id, shown)}</h2>
+          {#if list[shown]}{#key shown + layer}
+            <ButtonActionEditor action={list[shown]} {keys} {library} {macroSpace} softMacros={soft?.macros ?? []} onsoftsaved={refreshSoft}
+              name={mouseButtonName(info.product_id, shown)} allowDisabledHint={layer === "gshift"} onchange={(a) => update(shown, a)} />
+          {/key}{/if}
+        </section>
+      </fieldset>
     {/if}
   </div>
-  <fieldset class="side" disabled={readOnly} bind:this={side}>
-    <section>
-      <h2>{mouseButtonName(info.product_id, shown)}</h2>
-      {#key shown + layer}
-        <ButtonActionEditor action={list[shown]} {keys} {library} {macroSpace} softMacros={soft?.macros ?? []} onsoftsaved={refreshSoft}
-          name={mouseButtonName(info.product_id, shown)} allowDisabledHint={layer === "gshift"} onchange={(a) => update(shown, a)} />
-      {/key}
-    </section>
-    {@render children?.()}
-  </fieldset>
+  <div class="stage">
+    <div class="view">
+      {#if children}
+        <span></span>
+        <MouseDrawing productId={info.product_id} side={fromSide} lights={profileLights(info.product_id, info.led_zones, settings.leds)} />
+      {:else}
+        {@render labels("left")}
+        <MouseDrawing productId={info.product_id} count={list.length} side={fromSide} lights={profileLights(info.product_id, info.led_zones, settings.leds)} bind:spots selected={shown} {hovered} onpick={pick} onhover={(n) => (hovered = n)} />
+        {@render labels("right")}
+      {/if}
+    </div>
+    <div class="switches">
+      {#if showLayers && !children}
+        <div class="segmented">
+          <button class:active={layer === "normal"} aria-pressed={layer === "normal"} onclick={() => (layer = "normal")}>{t("mouse.buttons.normal")}</button>
+          <button class:active={layer === "gshift"} aria-pressed={layer === "gshift"} onclick={() => (layer = "gshift")} title={GLOSSARY.gshift}>G-Shift</button>
+        </div>
+      {/if}
+      {#if beside.length > 0}
+        <div class="segmented">
+          <button class:active={!fromSide} aria-pressed={!fromSide} onclick={() => fromSide && (picked = 0)}>{t("mouse.buttons.fromTop")}</button>
+          <button class:active={fromSide} aria-pressed={fromSide} onclick={() => fromSide || (picked = beside[0])}>{t("mouse.buttons.fromSide")}</button>
+        </div>
+      {/if}
+      {#if layer === "gshift" && !children}
+        <p class="muted small">{t("mouse.buttons.gshiftHint")}
+          {#if !hasGShiftButton}<b class="warn">{t("mouse.buttons.noGshift")}</b>{/if}</p>
+      {/if}
+    </div>
+  </div>
 </div>
-{#if soft && soft.macros.length > 0}<fieldset disabled={readOnly}><SoftMacros info={soft} onchange={refreshSoft} /></fieldset>{/if}
+{#if !children && soft && soft.macros.length > 0}<fieldset disabled={readOnly}><SoftMacros info={soft} onchange={refreshSoft} /></fieldset>{/if}
 
 <style>
   fieldset { border: none; margin: 0; min-width: 0; padding: 0; }
 
-  .bench {
-    display: grid;
-    grid-template: "view layers" auto "view side" 1fr / minmax(0, 1fr) 296px;
-    gap: 14px 28px;
-    align-items: start;
-  }
+  .bench { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px 28px; align-items: start; }
 
-  .layers { grid-area: layers; display: flex; flex-direction: column; gap: 8px; }
-  .layers .segmented button { flex: 1; }
+  .stage { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .view { display: grid; grid-template-columns: minmax(0, 200px) auto minmax(0, 200px); justify-content: center; }
+  .switches { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 20px; }
+  .switches p { flex-basis: 100%; text-align: center; }
 
-  .angle { position: absolute; right: 0; bottom: 0; }
+  /* Over the straight end of each line, inside the drawing's own margin. */
+  .labels { position: relative; z-index: 1; }
+  .labels.left { margin-right: -18px; }
+  .labels.right { margin-left: -18px; }
 
-  .view {
-    position: relative;
-    grid-area: view;
-    min-width: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  }
-
-  .labels {
-    position: relative;
-  }
-
+  /* The text stands on the line that goes to its button. */
   .label {
     position: absolute;
     width: 100%;
-    transform: translateY(-50%);
-    height: 52px;
-    padding: 1px 10px;
+    transform: translateY(-100%);
+    margin-top: 1px;
+    max-height: 52px;
+    padding: 2px 2px 5px;
     display: flex;
     flex-direction: column;
-    justify-content: center;
     background: transparent;
-    border-color: transparent;
-    line-height: 1.15;
-    text-align: right;
+    border: 0 solid var(--line-strong);
+    border-bottom-width: 1px;
+    border-radius: 0;
+    line-height: 1.2;
+    text-align: left;
   }
 
-  .right .label { text-align: left; }
+  .right .label { text-align: right; }
+  .label:hover:not(:disabled) { background: transparent; border-color: var(--muted); }
   .label strong { font-size: 14px; font-weight: 600; }
-  .label span { font-size: 12px; font-weight: 400; line-height: 1.3; color: var(--faint); }
-  /* Two lines for what the button does and one for its name fill the height: none is cut in half. */
+  .label span { font-size: 12px; font-weight: 400; color: var(--faint); }
   .label strong, .label span {
-    flex: none;
     overflow: hidden;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -200,19 +202,18 @@
   .label strong + span { -webkit-line-clamp: 1; line-clamp: 1; }
   .label .heard { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .label.off strong { color: var(--faint); font-weight: 500; }
-  .label.on { background: var(--selection); border-color: var(--accent); }
+  .label.on, .label.on:hover:not(:disabled) { border-color: var(--accent); }
+  .label.on strong { color: var(--accent-2); }
 
-  .side { grid-area: side; display: flex; flex-direction: column; }
-  .side :global(section) { padding: 14px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
-  .side > :global(section:first-child) { border-top: none; padding-top: 0; min-height: 112px; }
-  .side :global(h2) { font-size: 15px; }
+  /* A long list scrolls by itself: the mouse stays in sight. */
+  .side { min-width: 0; max-height: 476px; overflow-y: auto; scrollbar-width: thin; padding-right: 6px; }
+  .side :global(section) { display: flex; flex-direction: column; gap: 14px; }
+  .side :global(section + section) { margin-top: 28px; }
+  .side :global(h2) { font-size: 16px; }
   .warn { color: var(--warn); }
 
-  @media (max-width: 1150px) {
-    .bench { grid-template: "layers" "view" "side" / minmax(0, 1fr); }
-    .layers { align-items: center; }
-    .side { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
-    .side > :global(section:first-child) { grid-row: 1 / 9; }
-    .side > :global(section:nth-child(2)) { border-top: none; padding-top: 0; }
-  }
+  /* The room of a bigger window goes to the mouse. */
+  @media (min-width: 1500px) and (min-height: 940px) { .view { zoom: 1.2; } .side { max-height: 560px; } }
+  @media (max-width: 1300px) { .bench { grid-template-columns: 236px minmax(0, 1fr); column-gap: 14px; } }
+  @media (max-width: 1100px) { .view { zoom: 0.85; } .side { max-height: 410px; } }
 </style>

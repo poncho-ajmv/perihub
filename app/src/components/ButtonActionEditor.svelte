@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from "../lib/i18n/index.svelte";
   import { api, errorText, type ButtonAction, type KeyInfo, type Macro, type SoftwareMacro } from "../lib/api";
-  import { CONSUMER_KEYS, keyLabel, MODIFIERS, MOUSE_CLICKS, SPECIAL_FUNCTIONS } from "../lib/keys";
+  import { COMMANDS, commandOf, CONSUMER_KEYS, keyLabel, MODIFIERS, MOUSE_CLICKS, SPECIAL_FUNCTIONS } from "../lib/keys";
   import { macroSummary, softSummary, type MacroSource } from "../lib/macros";
 
   interface Props {
@@ -34,10 +34,10 @@
   const soft = $derived(
     action.type === "key" && action.modifiers === 0 ? softMacros.find((m) => m.key === action.key) : undefined,
   );
-  let kindSelect: HTMLSelectElement;
 
-  type Kind = ButtonAction["type"] | "software";
+  type Kind = ButtonAction["type"] | "software" | "command";
   const KINDS: { kind: Kind; label: string }[] = [
+    { kind: "command", get label() { return t("mouse.action.commands"); } },
     { kind: "mouse", get label() { return t("mouse.g300.fn.mouse"); } },
     { kind: "key", get label() { return t("mouse.g300.fn.key"); } },
     { kind: "consumer", get label() { return t("mouse.action.media"); } },
@@ -46,17 +46,37 @@
     { kind: "special", get label() { return t("mouse.action.special"); } },
     { kind: "disabled", get label() { return t("mouse.action.disabled"); } },
   ];
+  const current = $derived<Kind>(
+    soft ? "software" : action.type === "key" && commandOf(action.modifiers, action.key) ? "command" : action.type,
+  );
+  /** The group whose choices are shown: the button's own until another is opened. Opening one changes nothing yet. */
+  let opened = $state<Kind | null>(null);
+  const shown = $derived(opened ?? current);
 
-  function changeKind(kind: Kind) {
+  const commands = $derived(
+    COMMANDS.flatMap((c) => {
+      const key = keys.find((k) => keyLabel(k.usage) === c.letter);
+      return key ? [{ label: c.label, on: action.type === "key" && !soft && commandOf(action.modifiers, action.key) === c,
+        action: { type: "key", modifiers: c.modifiers, key: key.usage } satisfies ButtonAction }] : [];
+    }),
+  );
+  function choices(kind: Kind): { label: string; on: boolean; action: ButtonAction }[] {
     switch (kind) {
-      case "mouse": return onchange({ type: "mouse", button: 1 });
-      case "key": return onchange({ type: "key", modifiers: 0, key: 0x04 });
-      case "consumer": return onchange({ type: "consumer", usage: CONSUMER_KEYS[0].usage });
-      case "macro": editing = { kind: "once", press: [], release: [] }; return;
-      case "software": editingSoft = { key: 0, name, mode: { type: "once" }, steps: [] }; return;
-      case "special": return onchange({ type: "special", function: "dpi_cycle" });
-      case "disabled": return onchange({ type: "disabled" });
+      case "command": return commands;
+      case "mouse": return MOUSE_CLICKS.map((c) => ({ label: c.label, on: action.type === "mouse" && action.button === c.button, action: { type: "mouse", button: c.button } }));
+      case "consumer": return CONSUMER_KEYS.map((c) => ({ label: c.label, on: action.type === "consumer" && action.usage === c.usage, action: { type: "consumer", usage: c.usage } }));
+      case "special": return SPECIAL_FUNCTIONS.map((f) => ({ label: f.label, on: action.type === "special" && action.function === f.value, action: { type: "special", function: f.value } }));
+      default: return [];
     }
+  }
+
+  function open(kind: Kind) {
+    if (kind === "disabled") {
+      opened = null;
+      onchange({ type: "disabled" });
+    } else if (kind === "macro" && action.type !== "macro") editing = structuredClone(EMPTY);
+    else if (kind === "software" && !soft) editingSoft = { key: 0, name, mode: { type: "once" }, steps: [] };
+    else opened = kind;
   }
 
   function toggleModifier(bit: number, on: boolean) {
@@ -65,6 +85,7 @@
   }
 
   function saveMacro(content: Macro) {
+    opened = null;
     // A changed macro keeps its old address: saving the profile writes it to free memory.
     const at = action.type === "macro" ? { sector: action.sector, offset: action.offset } : { sector: 0, offset: 0 };
     onchange({ type: "macro", ...at, content });
@@ -73,7 +94,6 @@
 
   function cancelMacro() {
     editing = editingSoft = null;
-    kindSelect.value = soft ? "software" : action.type;
   }
 
   async function saveSoft(item: SoftwareMacro) {
@@ -81,7 +101,7 @@
     try {
       const saved = await api.saveSoftMacro(item);
       onchange({ type: "key", modifiers: 0, key: saved.key });
-      editingSoft = null;
+      editingSoft = opened = null;
       onsoftsaved?.();
     } catch (e) {
       softError = errorText(e);
@@ -91,64 +111,51 @@
   const value = (e: Event) => (e.target as HTMLSelectElement).value;
 </script>
 
-<div class="row wrap editor">
-  <select bind:this={kindSelect} value={soft ? "software" : action.type} onchange={(e) => changeKind(value(e) as Kind)}>
-    {#if action.type === "raw"}<option value="raw" disabled>{t("mouse.action.custom")}</option>{/if}
-    {#each KINDS as k (k.kind)}
-      <option value={k.kind}>{k.label}</option>
-    {/each}
-  </select>
-
-  {#if soft}
-    <span class="small summary">{t("mouse.action.sends", { summary: softSummary(soft), key: keyLabel(soft.key) })}</span>
-    <button onclick={() => soft && (editingSoft = JSON.parse(JSON.stringify(soft)))}>{t("mouse.action.edit")}</button>
-  {:else if action.type === "mouse"}
-    <select value={String(action.button)} onchange={(e) => onchange({ type: "mouse", button: Number(value(e)) })}>
-      {#each MOUSE_CLICKS as click (click.button)}
-        <option value={String(click.button)}>{click.label}</option>
-      {/each}
-    </select>
-  {:else if action.type === "key"}
-    {#each MODIFIERS as mod (mod.bit)}
-      <label class="row small mod">
-        <input type="checkbox" checked={(action.modifiers & mod.bit) !== 0}
-          onchange={(e) => toggleModifier(mod.bit, (e.target as HTMLInputElement).checked)} />
-        {mod.label}
-      </label>
-    {/each}
-    <span class="muted">+</span>
-    <select value={String(action.key)} onchange={(e) => action.type === "key" && onchange({ ...action, key: Number(value(e)) })}>
-      {#each keys as key (key.usage)}
-        <option value={String(key.usage)}>{keyLabel(key.usage)}</option>
-      {/each}
-    </select>
-  {:else if action.type === "consumer"}
-    <select value={String(action.usage)} onchange={(e) => onchange({ type: "consumer", usage: Number(value(e)) })}>
-      {#if !CONSUMER_KEYS.some((c) => action.type === "consumer" && c.usage === action.usage)}
-        <option value={String(action.usage)}>{t("mouse.action.code", { code: action.usage.toString(16) })}</option>
-      {/if}
-      {#each CONSUMER_KEYS as c (c.usage)}
-        <option value={String(c.usage)}>{c.label}</option>
-      {/each}
-    </select>
-  {:else if action.type === "special"}
-    <select value={action.function} onchange={(e) => onchange({ type: "special", function: value(e) as never })}>
-      {#each SPECIAL_FUNCTIONS as f (f.value)}
-        <option value={f.value}>{f.label}</option>
-      {/each}
-    </select>
-  {:else if action.type === "macro"}
-    <span class="small summary">{macroSummary(action.content)}</span>
-    {#if action.content}
-      <button onclick={() => action.type === "macro" && (editing = $state.snapshot(action.content))}>{t("mouse.action.edit")}</button>
-    {:else}
-      <span class="muted small">{t("mouse.action.foreign")}</span>
+{#if action.type === "raw"}<p class="muted small">{t("mouse.action.foreign")}</p>{/if}
+<div class="kinds">
+  {#each KINDS.filter((k) => k.kind !== "command" || commands.length > 0) as k (k.kind)}
+    <button class="kind" class:current={current === k.kind} aria-expanded={k.kind === "disabled" ? undefined : shown === k.kind}
+      aria-pressed={k.kind === "disabled" ? current === k.kind : undefined} onclick={() => open(k.kind)}>{k.label}</button>
+    {#if shown === k.kind}
+      <div class="choices">
+        {#each choices(k.kind) as c (c.label)}
+          <button class="choice" class:on={c.on} aria-pressed={c.on} onclick={() => { opened = null; onchange(c.action); }}>{c.label}</button>
+        {/each}
+        {#if k.kind === "key"}
+          <div class="row wrap key">
+            {#each MODIFIERS as mod (mod.bit)}
+              <label class="row small mod">
+                <input type="checkbox" checked={action.type === "key" && (action.modifiers & mod.bit) !== 0} disabled={action.type !== "key"}
+                  onchange={(e) => toggleModifier(mod.bit, (e.target as HTMLInputElement).checked)} />
+                {mod.label}
+              </label>
+            {/each}
+            <select aria-label={k.label} value={action.type === "key" ? String(action.key) : ""}
+              onchange={(e) => onchange({ type: "key", modifiers: action.type === "key" ? action.modifiers : 0, key: Number(value(e)) })}>
+              {#if action.type !== "key"}<option value="" disabled>{t("mouse.action.chooseKey")}</option>{/if}
+              {#each keys as key (key.usage)}
+                <option value={String(key.usage)}>{keyLabel(key.usage)}</option>
+              {/each}
+            </select>
+          </div>
+        {:else if k.kind === "consumer" && action.type === "consumer" && !CONSUMER_KEYS.some((c) => c.usage === action.usage)}
+          <span class="muted small">{t("mouse.action.code", { code: action.usage.toString(16) })}</span>
+        {:else if k.kind === "software" && soft}
+          <span class="small">{t("mouse.action.sends", { summary: softSummary(soft), key: keyLabel(soft.key) })}</span>
+          <button class="tiny" onclick={() => soft && (editingSoft = JSON.parse(JSON.stringify(soft)))}>{t("mouse.action.edit")}</button>
+        {:else if k.kind === "macro" && action.type === "macro"}
+          <span class="small">{macroSummary(action.content)}</span>
+          {#if action.content}
+            <button class="tiny" onclick={() => action.type === "macro" && (editing = $state.snapshot(action.content))}>{t("mouse.action.edit")}</button>
+          {:else}
+            <span class="muted small">{t("mouse.action.foreign")}</span>
+          {/if}
+        {:else if k.kind === "disabled" && allowDisabledHint}
+          <span class="muted small">{t("mouse.action.gshiftNothing")}</span>
+        {/if}
+      </div>
     {/if}
-  {:else if action.type === "raw"}
-    <span class="muted small">{t("mouse.action.foreign")}</span>
-  {:else if action.type === "disabled" && allowDisabledHint}
-    <span class="muted small">{t("mouse.action.gshiftNothing")}</span>
-  {/if}
+  {/each}
 </div>
 
 {#if softError}<div class="notice error" role="alert">{softError}</div>{/if}
@@ -167,15 +174,18 @@
 {/if}
 
 <style>
-  .editor {
-    gap: 8px;
-  }
-
-  .mod {
-    gap: 4px;
-  }
-
-  .summary {
-    max-width: 420px;
-  }
+  .kinds { display: flex; flex-direction: column; }
+  .kind, .choice { width: 100%; text-align: left; background: transparent; border-color: transparent; }
+  .kind { padding: 7px 10px; color: var(--muted); }
+  .kind.current { color: var(--text); font-weight: 600; }
+  .kind[aria-expanded]::after { content: "›"; float: right; color: var(--faint); transition: transform 0.12s; }
+  .kind[aria-expanded="true"]::after { transform: rotate(90deg); }
+  .kind[aria-pressed="true"], .choice.on { background: var(--selection); color: var(--accent-2); border-color: var(--accent); }
+  .choices { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 0 0 8px 12px; }
+  .choices:empty { display: none; }
+  .choice { padding: 5px 10px; font-size: 13px; }
+  .key { gap: 8px 12px; padding: 4px 10px; }
+  .key select { width: 100%; }
+  .mod { gap: 5px; }
+  @media (prefers-reduced-motion: reduce) { .kind::after { transition: none; } }
 </style>

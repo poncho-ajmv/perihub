@@ -331,6 +331,20 @@ export const MOUSE_CLICKS: { button: number; label: string }[] = [
   { button: 5, get label() { return t("mouse.click.forward"); } },
 ];
 
+const CTRL = 1;
+/** What people know by its name, not by its keys. The letter is the one on the keycap: its key depends on the layout. */
+export const COMMANDS: { modifiers: number; letter: string; label: string }[] = [
+  { modifiers: CTRL, letter: "C", get label() { return t("mouse.command.copy"); } },
+  { modifiers: CTRL, letter: "V", get label() { return t("mouse.command.paste"); } },
+  { modifiers: CTRL, letter: "X", get label() { return t("mouse.command.cut"); } },
+  { modifiers: CTRL, letter: "A", get label() { return t("mouse.command.selectAll"); } },
+  { modifiers: CTRL, letter: "Z", get label() { return t("mouse.command.undo"); } },
+  { modifiers: CTRL, letter: "Y", get label() { return t("mouse.command.redo"); } },
+];
+
+export const commandOf = (modifiers: number, key: number) =>
+  COMMANDS.find((c) => c.modifiers === modifiers && c.letter === keyLabel(key));
+
 export const SPECIAL_FUNCTIONS: { value: SpecialFunction; label: string }[] = [
   { value: "dpi_up", get label() { return t("mouse.fn.dpiUp"); } },
   { value: "dpi_down", get label() { return t("mouse.fn.dpiDown"); } },
