@@ -4,6 +4,8 @@
     id: string;
     label: string;
     icon: IconName;
+    /** Something new waits in this section: a dot, and what it is for screen readers. */
+    news?: string;
   }
 </script>
 
@@ -28,7 +30,7 @@
   <nav class="rail" aria-label={label}>
     {#each items as s (s.id)}
       <button class:active={at === s.id} aria-current={at === s.id ? "true" : undefined} onclick={() => onpick(s.id)}>
-        <Icon name={s.icon} size={22} />{s.label}
+        <Icon name={s.icon} size={22} />{s.label}{#if s.news}<span class="news" title={s.news}><span class="sr-only">{s.news}</span></span>{/if}
       </button>
     {/each}
   </nav>
@@ -40,6 +42,8 @@
   .sections > .grow { min-width: 0; }
 
   .rail { display: flex; flex-direction: column; gap: 6px; flex: none; width: 96px; }
+  .news { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
   .rail button {
     display: flex;
     flex-direction: column;

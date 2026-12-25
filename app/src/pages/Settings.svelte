@@ -129,14 +129,13 @@
     }
   }
 
-  // The update is offered beside the version, so the section with it is the first one when there is one.
-  let section = $state(updates.available ? "about" : "appearance");
+  let section = $state("appearance");
   const sections: RailItem[] = $derived([
     { id: "appearance", label: t("settings.page.appearance"), icon: "palette" },
     { id: "startup", label: t("settings.page.startup"), icon: "power" },
     { id: "readOnly", label: t("settings.page.readOnly"), icon: "lock" },
     { id: "devices", label: t("settings.page.devices"), icon: "mouse" },
-    { id: "about", label: t("settings.page.about"), icon: "info" },
+    { id: "about", label: t("settings.page.about"), icon: "info", news: updates.available ? t("shell.nav.update") : undefined },
   ]);
 </script>
 

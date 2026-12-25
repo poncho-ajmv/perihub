@@ -224,6 +224,9 @@ describe("Settings", () => {
     api.installUpdate.mockReturnValue(new Promise(() => {}));
     updates.available = { version: "0.8.2" };
     render(Settings, { props: { status } });
+    // It opens on Appearance; About says that an update waits.
+    expect(screen.getByRole("button", { name: "Appearance" }).getAttribute("aria-current")).toBe("true");
+    await fireEvent.click(screen.getByRole("button", { name: /^About.*Update$/ }));
     const button = await screen.findByRole("button", { name: "Update and restart" });
     expect(document.body.textContent).not.toContain("installs the update without any window");
     await fireEvent.click(button);
@@ -237,6 +240,7 @@ describe("Settings", () => {
     api.appSettings.mockResolvedValue({ ...settings(true), update_notice: "appimage", check_updates: true });
     updates.available = { version: "0.8.2", notice: "appimage" };
     render(Settings, { props: { status } });
+    await fireEvent.click(screen.getByRole("button", { name: /^About/ }));
     expect(await screen.findByRole("heading", { name: "Updates" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open the release page" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Update and restart" })).toBeNull();
