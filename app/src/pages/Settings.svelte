@@ -14,8 +14,8 @@
   import TestReport from "../components/TestReport.svelte";
   import SupportedDevices from "../components/SupportedDevices.svelte";
   import More from "../components/More.svelte";
-  import { ACCENTS, CORNERS, THEMES } from "../lib/theme";
-  import { prefs, setAccent, setCorners, setLanguage, setTheme } from "../lib/prefs.svelte";
+  import { ACCENTS, CORNERS, LAYOUTS, THEMES } from "../lib/theme";
+  import { prefs, setAccent, setCorners, setLanguage, setLayout, setTheme } from "../lib/prefs.svelte";
   import { LANGUAGES, type LanguageChoice } from "../lib/i18n/languages";
 
   interface Props {
@@ -191,12 +191,34 @@
           {/each}
         </div>
       </div>
-      <div class="setting-row">
+      <!-- Each choice is drawn as it leaves the window: the one in use beside the other. -->
+      {#snippet windowOf(layout: string, corners: string)}
+        <span class="mini {layout} {corners}" aria-hidden="true">
+          <span class="m-nav"><i></i><i></i><i></i></span>
+          <span class="m-page"><b></b><b></b><em></em></span>
+        </span>
+      {/snippet}
+      <div class="col theme-block">
+        <span class="label" id="layout-label">{t("settings.page.layout")}</span>
+        <div class="pair" role="group" aria-labelledby="layout-label">
+          {#each LAYOUTS as layout (layout.id)}
+            <button class="theme-card" class:active={prefs.layout === layout.id} aria-pressed={prefs.layout === layout.id}
+              onclick={() => setLayout(layout.id)}>
+              {@render windowOf(layout.id, prefs.corners)}
+              <span class="theme-name">{layout.label}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
+      <div class="col theme-block">
         <span class="label" id="corners-label">{t("settings.page.corners")}</span>
-        <div class="segmented" role="group" aria-labelledby="corners-label">
+        <div class="pair" role="group" aria-labelledby="corners-label">
           {#each CORNERS as corner (corner.id)}
-            <button class:active={prefs.corners === corner.id} aria-pressed={prefs.corners === corner.id}
-              onclick={() => setCorners(corner.id)}>{corner.label}</button>
+            <button class="theme-card" class:active={prefs.corners === corner.id} aria-pressed={prefs.corners === corner.id}
+              onclick={() => setCorners(corner.id)}>
+              {@render windowOf(prefs.layout, corner.id)}
+              <span class="theme-name">{corner.label}</span>
+            </button>
           {/each}
         </div>
       </div>
@@ -578,6 +600,21 @@
     display: block;
   }
 
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+  .mini { --r: 9px; display: grid; height: 84px; overflow: hidden; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r); }
+  .mini.sharp { --r: 0; }
+  .mini.sidebar { grid-template-columns: 26% 1fr; }
+  .mini.topbar { grid-template-rows: 22px 1fr; }
+  .m-nav { display: flex; gap: 6px; padding: 8px; background: var(--sidebar); border: 0 solid var(--line); }
+  .sidebar .m-nav { flex-direction: column; border-right-width: 1px; }
+  .topbar .m-nav { align-items: center; border-bottom-width: 1px; }
+  .m-nav i { flex: none; width: 24px; height: 5px; background: var(--line-strong); border-radius: calc(var(--r) / 3); }
+  .sidebar .m-nav i { width: 100%; height: 9px; }
+  .m-nav i:first-child { background: var(--accent); }
+  .m-page { display: grid; grid-template: 1fr 14px / 1fr 1fr; gap: 6px; padding: 8px; }
+  .m-page b { background: var(--panel-3); border: 1px solid var(--line-strong); border-radius: var(--r); }
+  .m-page em { grid-column: 2; background: var(--accent); border-radius: calc(var(--r) * .7); }
+
   .theme-name {
     font-size: 13px;
     font-weight: 600;
@@ -640,8 +677,6 @@
     color: var(--warn);
   }
 
-  .sections { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
-  .sections button { font-size: 13px; padding: 6px 10px; }
   .panel-group { scroll-margin-top: 12px; }
   .panel-group:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 </style>

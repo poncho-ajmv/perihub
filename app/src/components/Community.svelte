@@ -3,7 +3,7 @@
   // support the project. Links open only on a click.
   import { api, errorText } from "../lib/api";
   import { t } from "../lib/i18n/index.svelte";
-  import Icon from "./Icon.svelte";
+  import Icon, { type IconName } from "./Icon.svelte";
   import Menu from "./Menu.svelte";
 
   const DISCORD_URL = "https://discord.gg/ZPCj57N6VP";
@@ -11,6 +11,7 @@
   const COFFEE_URL = "https://buymeacoffee.com/hexdump1";
   const GITHUB_URL = "https://github.com/hex-dump/perihub";
 
+  let { icon }: { icon?: IconName } = $props();
   let error = $state<string | null>(null);
 
   function openLink(event: Event, url: string) {
@@ -20,7 +21,7 @@
   }
 </script>
 
-<Menu id="community-links" label={t("shell.community.toggle")}>
+<Menu id="community-links" label={t("shell.community.toggle")} {icon}>
       <a class="discord" href={DISCORD_URL} onclick={(e) => openLink(e, DISCORD_URL)}><Icon name="discord" size={26} /> {t("shell.community.discord")}</a>
       <a href={ISSUES_URL} onclick={(e) => openLink(e, ISSUES_URL)}><Icon name="issue" /> {t("shell.community.issues")}</a>
       <h3>{t("shell.support.label")}</h3>

@@ -1,20 +1,19 @@
 :root {
   /* Surfaces, from the window background up. */
   --bg: #0b0b0c;
-  --sidebar: var(--bg);
-  /* What is chosen: a lighter surface, with the accent only on its text or edge. */
-  --selection: var(--panel-3);
-  --panel: #17181a;
-  --panel-2: #1f2023;
-  --panel-3: #2b2c30;
-  --field: #0e0e10;
-  --line: #27282c;
-  --line-strong: #424449;
-  --line-hover: #686a71;
+  --sidebar: #060607;
+  --selection: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  --panel: #121213;
+  --panel-2: #1b1b1c;
+  --panel-3: #272727;
+  --field: #060607;
+  --line: #2b2b2d;
+  --line-strong: #404042;
+  --line-hover: #646465;
   /* Text: muted is for descriptions and stays above 7:1 on every surface. */
   --text: #faf8f4;
-  --muted: #babbc0;
-  --faint: #9c9da3;
+  --muted: #bcbab8;
+  --faint: #a19f9d;
   /* Colors that need a transparency are written as "r g b", and the ones used as they are come from them.
      Status colors say the state of a device or of a change: ok (connected, saved, supported), warn (needs
      attention, low battery, not saved yet), bad (an error), read-only and experimental. They are the same
@@ -87,6 +86,24 @@
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
+}
+
+/* The layout with the bar at the top (data-layout, Settings): what is chosen is a lighter surface, with the accent
+   only on its text or edge, and its dark theme sets the cards more apart. */
+:root[data-layout="topbar"] {
+  --sidebar: var(--bg);
+  --selection: var(--panel-3);
+}
+:root[data-layout="topbar"][data-theme="dark"] {
+  --panel: #17181a;
+  --panel-2: #1f2023;
+  --panel-3: #2b2c30;
+  --field: #0e0e10;
+  --line: #27282c;
+  --line-strong: #424449;
+  --line-hover: #686a71;
+  --muted: #babbc0;
+  --faint: #9c9da3;
 }
 
 /* Light theme (Warm Paper): darker colors on pale surfaces. Text is at least 4.5:1 on every surface and the
@@ -385,8 +402,11 @@ label:has(> input[type="checkbox"], > input[type="radio"]) { cursor: pointer; }
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+  padding-bottom: 18px;
   margin-bottom: 22px;
+  border-bottom: 1px solid var(--line);
 }
+[data-layout="topbar"] .page-head { padding-bottom: 0; border-bottom: none; }
 .page-head h1 {
   margin: 0;
   font-size: clamp(23px, 2vw, 29px);
@@ -402,7 +422,13 @@ label:has(> input[type="checkbox"], > input[type="radio"]) { cursor: pointer; }
   gap: 12px 22px;
 }
 .metric { display: flex; flex-direction: column; gap: 4px; }
-.metric-label { font-size: 12px; font-weight: 500; color: var(--muted); }
+.metric-label, .shell > nav h3 {
+  font: 600 11px/1.5 ui-monospace, monospace;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.metric-label { color: var(--muted); }
+[data-layout="topbar"] .metric-label { font-family: inherit; font-size: 12px; font-weight: 500; letter-spacing: normal; text-transform: none; }
 .metric-val {
   font-size: 18px;
   font-weight: 650;
@@ -555,7 +581,8 @@ label:has(> input[type="checkbox"], > input[type="radio"]) { cursor: pointer; }
 .segmented { display: inline-flex; gap: 2px; background: var(--field); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 3px; }
 .segmented button { border: none; background: transparent; padding: 5px 14px; border-radius: 6px; color: var(--muted); }
 .segmented button:hover:not(:disabled) { color: var(--text); background: var(--panel-3); }
-.segmented button.active, .segmented button.active:hover:not(:disabled) { background: var(--selection); color: var(--accent-2); font-weight: 650; }
+.segmented button.active, .segmented button.active:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); font-weight: 650; }
+[data-layout="topbar"] .segmented button.active, [data-layout="topbar"] .segmented button.active:hover:not(:disabled) { background: var(--selection); color: var(--accent-2); }
 
 /* An on/off checkbox drawn as a switch: it stays a checkbox for keyboards and screen readers. */
 input[type="checkbox"].switch {

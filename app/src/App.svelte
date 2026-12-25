@@ -1,3 +1,21 @@
+<script lang="ts" module>
+  export type Page =
+    | "devices"
+    | "keyboard"
+    | "mouse"
+    | "g300"
+    | "corsair"
+    | "logitech"
+    | "peripheral"
+    | "qmk"
+    | "report"
+    | "wizard"
+    | "tester"
+    | "profiles"
+    | "game-lighting"
+    | "settings";
+</script>
+
 <script lang="ts">
   import { onMount } from "svelte";
   import { currentLanguage, t } from "./lib/i18n/index.svelte";
@@ -25,6 +43,8 @@
   import TestWizard from "./pages/TestWizard.svelte";
   import MouseTester from "./pages/MouseTester.svelte";
   import Icon from "./components/Icon.svelte";
+  import Sidebar from "./components/Sidebar.svelte";
+  import { prefs } from "./lib/prefs.svelte";
   import Menu from "./components/Menu.svelte";
   import Community from "./components/Community.svelte";
   import WhatsNewDialog from "./components/WhatsNewDialog.svelte";
@@ -37,21 +57,6 @@
   import { logInterfaceError } from "./lib/interfaceErrors";
   import { handOverUnfinished, unfinishedText, valueText, type UnfinishedResult } from "./lib/saveTest";
 
-  type Page =
-    | "devices"
-    | "keyboard"
-    | "mouse"
-    | "g300"
-    | "corsair"
-    | "logitech"
-    | "peripheral"
-    | "qmk"
-    | "report"
-    | "wizard"
-    | "tester"
-    | "profiles"
-    | "game-lighting"
-    | "settings";
   const PAGES: Page[] = [
     "devices",
     "keyboard",
@@ -231,6 +236,22 @@
   const onDevice = $derived(!["wizard", "tester", "profiles", "game-lighting", "settings"].includes(page));
   /** Until the first detection pass is over, nothing is listed: no report offered for devices not looked at yet. */
   let loaded = $state(false);
+
+  function firstPage(): Page {
+    if (keyboardThere) return "keyboard";
+    if (mouseThere) return "mouse";
+    if (g300There) return "g300";
+    if (logitechDevices.length > 0) return "logitech";
+    if (corsairThere) return "corsair";
+    if (peripheralThere) return "peripheral";
+    if (status.qmk.length > 0) return "qmk";
+    return "report";
+  }
+
+  // The sidebar lists the devices: without a page of their own, the first one opens.
+  $effect(() => {
+    if (prefs.layout === "sidebar" && loaded && page === "devices") page = firstPage();
+  });
 
   function received(next: DeviceStatus) {
     status = next;
@@ -464,7 +485,11 @@
   }
 </script>
 
-<div class="shell">
+<div class="shell" class:side={prefs.layout === "sidebar"}>
+  {#if prefs.layout === "sidebar"}
+    <Sidebar {status} {page} {loaded} {anyDevice} {keyboardThere} {mouseThere} {logitechDevices} {logitechShown} {corsairShown}
+      {peripheralShown} {logitechKey} {peripheralTab} {hex} onopen={go} />
+  {:else}
   <nav aria-label={t("shell.nav.label")}>
     <div class="brand">
       <img class="logo" src={logo} alt="" />
@@ -497,6 +522,7 @@
       <Icon name="gear" size={22} />
     </button>
   </nav>
+  {/if}
 
   <main use:smoothWheel={page + ":" + (tab ?? "")}>
     <div class="content">
@@ -648,6 +674,7 @@
     grid-template-rows: auto minmax(0, 1fr);
     height: 100vh;
   }
+  .shell.side { grid-template: minmax(0, 1fr) / clamp(200px, 18vw, 244px) minmax(0, 1fr); }
 
   nav {
     display: flex;
@@ -733,6 +760,8 @@
     .brand { margin-right: 6px; }
     .brand span { display: none; }
   }
+
+  @media (max-width: 820px) { .shell.side { grid-template-columns: 184px minmax(0, 1fr); } }
 
   @media (max-height: 740px) {
     nav { padding-block: 6px; }

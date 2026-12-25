@@ -1,10 +1,14 @@
 <script lang="ts">
   // The way back from a device's page to the list of devices, before the device's name.
   import { t } from "../lib/i18n/index.svelte";
+  import { prefs } from "../lib/prefs.svelte";
   import Icon from "./Icon.svelte";
 </script>
 
-<a href="#devices" aria-label={t("shell.nav.devices")} title={t("shell.nav.devices")}><Icon name="back" /></a>
+<!-- The sidebar lists the devices already. -->
+{#if prefs.layout === "topbar"}
+  <a href="#devices" aria-label={t("shell.nav.devices")} title={t("shell.nav.devices")}><Icon name="back" /></a>
+{/if}
 
 <style>
   a {

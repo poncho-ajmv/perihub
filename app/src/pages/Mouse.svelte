@@ -25,6 +25,8 @@
   import { receiverName, receiverTest, unopenedTest } from "../lib/testReport";
   import { acceptNoWarranty, noWarrantyAccepted } from "../lib/noWarranty";
   import KeepChangesDialog from "../components/KeepChangesDialog.svelte";
+  import { prefs } from "../lib/prefs.svelte";
+  import { reportRateLabel } from "../lib/keys";
   import { readOnly } from "../lib/readOnly.svelte";
   import { watchUnsaved } from "../lib/unsaved.svelte";
   import {
@@ -34,6 +36,8 @@
     setProfileName,
   } from "../lib/profileNames.svelte";
   import MousePerformance from "./MousePerformance.svelte";
+  import MouseAssign from "./MouseAssign.svelte";
+  import MouseDpi from "./MouseDpi.svelte";
   import MouseButtons from "./MouseButtons.svelte";
   import MouseLighting from "./MouseLighting.svelte";
   import Icon from "../components/Icon.svelte";
@@ -71,6 +75,18 @@
   /** The unsaved changes of the profiles not shown now, by number: they are there again when the profile is chosen. */
   let drafts = $state<Record<number, ProfileSettings>>({});
   const deviceKey = $derived(info ? logitechMouseKey(info.product_id) : "");
+  const activeProfileData = $derived.by(() => {
+    const m = mouse;
+    return m ? (m.profiles.find((p) => p.number === m.active_profile) ?? null) : null;
+  });
+  const activePollingText = $derived(
+    activeProfileData
+      ? activeProfileData.settings.report_rate_hz
+        ? `${activeProfileData.settings.report_rate_hz} Hz`
+        : reportRateLabel(activeProfileData.settings.report_rate_ms)
+      : null,
+  );
+  const selectedCustomName = $derived(deviceKey ? profileName(deviceKey, selected) : "");
   /**
    * The Lighting section needs LED zones. They come from the mouse's color LED effects feature (0x8070 or
    * 0x8071), the only way PeriHub finds them, so a mouse that lists none has no lights PeriHub can drive. A mouse
@@ -387,6 +403,17 @@
   });
 </script>
 
+{#snippet firmware()}
+  {t("mouse.page.firmware", { versions: info!.firmware.map((f) => `${f.name} ${f.version}`).join(", ") })}
+  {#if info!.receiver}{t("mouse.page.throughReceiver", { receiver: receiverName(info!.link?.receiver_id) })}{:else if overBluetooth}{t("mouse.page.overBluetooth")}{/if}
+{/snippet}
+{#snippet radioOk()}
+  <ExperimentalNotice lead={t("mouse.page.okLead")} summary={t("mouse.page.radioOk.summary")}>
+    {#snippet actions()}<TestReport mouse={info!} compact />{/snippet}
+    <b>{t("mouse.page.radioOk.title")}</b> {t("mouse.page.radioOk.body", { model: info!.model })}
+  </ExperimentalNotice>
+{/snippet}
+
 <header class="page-head device-head">
   <Back />
   <div class="col tight grow">
@@ -402,14 +429,30 @@
     </div>
     {#if !info}
       <span class="muted small">{asleep ? t("mouse.page.asleepShort") : t("mouse.page.notConnected")}</span>
+    {:else if prefs.layout === "sidebar"}
+      <span class="muted small">{@render firmware()}</span>
     {/if}
   </div>
   {#if info && mouse}
-    {#if draft}
+    {#if draft && prefs.layout === "topbar"}
       <MouseProfiles {deviceKey} profiles={mouse.profiles} active={mouse.active_profile} {selected} unsaved={isUnsaved}
         disabled={!!busy} onselect={selectProfile} {onapps} />
     {/if}
     <div class="telemetry" aria-label={t("mouse.page.liveState")}>
+      {#if prefs.layout === "sidebar"}
+        <div class="metric" title={t("mouse.page.dpiNowTitle")}>
+          <span class="metric-label">{t("mouse.page.dpiNow")}</span>
+          <strong class="metric-val live">{mouse.current_dpi}</strong>
+        </div>
+        {#if activePollingText}
+          <span class="metric-sep" aria-hidden="true"></span>
+          <div class="metric" title={t("mouse.page.pollingTitle")}>
+            <span class="metric-label">{t("mouse.page.polling")}</span>
+            <strong class="metric-val">{activePollingText}</strong>
+          </div>
+        {/if}
+        {#if battery}<span class="metric-sep" aria-hidden="true"></span>{/if}
+      {/if}
       {#if battery}
         {@const low = battery.percent <= 15 && battery.state === "discharging"}
         <div class="metric battery" class:low title={t("mouse.page.batteryTitle")}>
@@ -486,7 +529,8 @@
     <b>{t("mouse.page.bt.title")}</b> {t("mouse.page.bt.body", { format: info.onboard.profile_format, size: info.onboard.sector_size, model: info.model })}
   </ExperimentalNotice>
 {:else if info?.experimental && radioConfirmed}
-  <!-- The chip by the name says it is supported; the details are in the list of profiles. -->
+  <!-- With the bar at the top, the chip by the name says it is supported and the details are in Memory. -->
+  {#if prefs.layout === "sidebar"}{@render radioOk()}{/if}
 {:else if info?.experimental && info.receiver}
   <ExperimentalNotice lead={t("mouse.page.expLead")} summary={t("mouse.page.expRadio.summary")}>
     {#snippet actions()}<TestReport mouse={info} compact />{/snippet}
@@ -564,6 +608,43 @@
 
 {#if info && mouse && draft}
   {@const current = mouse.profiles.find((p) => p.number === selected)!}
+  {#if prefs.layout === "sidebar"}
+    {#if mouse.profiles.length > 1}<div class="profiles" role="group" aria-label={t("mouse.page.profilesLabel")}>
+      {#each mouse.profiles as profile (profile.number)}
+        {@const active = profile.number === mouse.active_profile}
+        {@const customName = profileName(deviceKey, profile.number)}
+        <button class="profile" class:selected={profile.number === selected} class:active class:disabled={!profile.enabled}
+          aria-pressed={profile.number === selected} onclick={() => selectProfile(profile.number)} disabled={!!busy}>
+          <strong title={customName}>{customName || t("mouse.page.slotN", { n: profile.number })}</strong>
+          <span class="marks">
+            {#if active}<Status kind="ok" label={t("mouse.page.onMouse")} title={t("mouse.page.activeTitle")} />{/if}
+            {#if drafts[profile.number]}<span class="unsaved">{t("mouse.page.unsaved")}</span>{/if}
+          </span>
+        </button>
+      {/each}
+    </div>{/if}
+    <div class="profile-bar">
+      {#if editable}<label class="editing" for="profile-custom-name">
+        <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 13l.7-3L10.500 3.200l2.300 2.300L6 12.300z" /></svg>{t("mouse.page.editing")}</label>{/if}
+      <input id="profile-custom-name" type="text" aria-label={t("mouse.page.nameAria", { n: selected })} title={t("mouse.page.nameNote")}
+        placeholder={t("mouse.page.slotN", { n: selected })} maxlength={MAX_PROFILE_NAME_LENGTH} value={selectedCustomName} disabled={!!busy}
+        oninput={(e) => setProfileName(deviceKey, selected, (e.target as HTMLInputElement).value)} />
+      <label class="row enabled" title={t("mouse.page.enabledTitle")}>
+        <input type="checkbox" checked={current.enabled} disabled={!!busy || !writable || !info.verified || info.experimental || overBluetooth}
+          title={!info.verified ? t("mouse.page.needsFormat") : info.experimental || overBluetooth ? t("mouse.page.needsCable") : undefined}
+          onchange={(e) => toggleEnabled(selected, e.target as HTMLInputElement)} />
+        {t("mouse.page.enabled")}
+      </label>
+      {#if mouse.profiles.length === 1}
+        <Status kind="ok" label={t("mouse.page.onMouse")} title={t("mouse.page.activeTitle")} />
+        {#if isUnsaved(selected)}<span class="unsaved">{t("mouse.page.unsaved")}</span>{/if}
+      {/if}
+      <div class="grow"></div>
+      {#if selected !== mouse.active_profile}
+        <button disabled={!!busy || !current.enabled || !editable} onclick={() => activate(selected)}>{t("mouse.page.makeActive")}</button>
+      {/if}
+    </div>
+  {/if}
   {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 
     {#snippet about()}
@@ -571,21 +652,13 @@
         <ConfirmButton class="danger" disabled={!!busy || !writable} onconfirm={factory} confirmLabel={t("mouse.page.resetConfirm")}>
           {t("mouse.page.factorySettings")}: {t("mouse.page.slotN", { n: selected })}
         </ConfirmButton>
-        {#if radioConfirmed}
-          <ExperimentalNotice lead={t("mouse.page.okLead")} summary={t("mouse.page.radioOk.summary")}>
-            {#snippet actions()}<TestReport mouse={info!} compact />{/snippet}
-            <b>{t("mouse.page.radioOk.title")}</b> {t("mouse.page.radioOk.body", { model: info!.model })}
-          </ExperimentalNotice>
-        {/if}
-        <p class="muted small">
-          {t("mouse.page.firmware", { versions: info!.firmware.map((f) => `${f.name} ${f.version}`).join(", ") })}
-          {#if info!.receiver}{t("mouse.page.throughReceiver", { receiver: receiverName(info!.link?.receiver_id) })}{:else if overBluetooth}{t("mouse.page.overBluetooth")}{/if}
-        </p>
+        {#if radioConfirmed}{@render radioOk()}{/if}
+        <p class="muted small">{@render firmware()}</p>
       </More>
     {/snippet}
     {#snippet dpi()}
       {#key previewEpoch + ":" + selected}
-        <MousePerformance {info} bind:settings={draft!} onpreview={() => (previewing = true)}
+        <MouseDpi {info} bind:settings={draft!} onpreview={() => (previewing = true)}
           activeLevel={selected === mouse!.active_profile ? mouse!.active_dpi_index : null}
           savedRateMs={current.settings.report_rate_ms ?? null} />
       {/key}
@@ -598,6 +671,26 @@
         {/key}
       </section>
     {/snippet}
+  {#if prefs.layout === "sidebar"}
+    <div class="mouse-workspace">
+      <MouseButtons {info} bind:settings={draft} profiles={mouse.profiles} profileNumber={selected}
+        macroSpace={mouse.macro_space} readOnly={!editable}>
+        {#key previewEpoch + ":" + selected}
+          <MousePerformance {info} bind:settings={draft} onpreview={() => (previewing = true)}
+            activeLevel={selected === mouse.active_profile ? mouse.active_dpi_index : null}
+            savedRateMs={current.settings.report_rate_ms ?? null} />
+        {/key}
+      </MouseButtons>
+      {#if hasLights}
+        <fieldset class="sub-pane" disabled={!editable}>
+          <h2 class="pane-heading">{t("mouse.page.lighting")}</h2>
+          {#key previewEpoch}
+            <MouseLighting {info} bind:settings={draft} onpreview={() => (previewing = true)} />
+          {/key}
+        </fieldset>
+      {/if}
+    </div>
+  {:else}
   <Rail label={t("mouse.section.label")} items={sections} {at} onpick={(id) => (section = id as typeof section)}>
     {#if at === "memory"}
       <MouseMemory {deviceKey} profiles={mouse.profiles} active={mouse.active_profile} unsaved={isUnsaved} disabled={!!busy}
@@ -607,14 +700,20 @@
         {@render about()}
       </MouseMemory>
     {:else if at === "dpi"}
-      <fieldset class="plain" disabled={!editable}>{@render dpi()}</fieldset>
+      <fieldset disabled={!editable}>{@render dpi()}</fieldset>
     {:else}
-    <MouseButtons {info} bind:settings={draft} profiles={mouse.profiles} profileNumber={selected}
+    <MouseAssign {info} bind:settings={draft} profiles={mouse.profiles} profileNumber={selected}
           macroSpace={mouse.macro_space} readOnly={!editable} children={{ buttons: undefined, lighting }[at]} />
     {/if}
   </Rail>
+  {/if}
 
   <ActionBar>
+    {#if prefs.layout === "sidebar"}
+      <ConfirmButton class="danger" disabled={!!busy || !writable} onconfirm={factory} confirmLabel={t("mouse.page.resetConfirm")}>
+        {t("mouse.page.factorySettings")}
+      </ConfirmButton>
+    {/if}
     <button disabled={!!busy || !writable} onclick={() => (showBackups = true)}>{t("mouse.page.backups")}</button>
     <div class="grow"></div>
     {#if busy}
@@ -649,7 +748,6 @@
 {/if}
 
 <style>
-  .plain { border: none; margin: 0; min-width: 0; padding: 0; }
   header { margin-bottom: 14px; }
 
   .tight {
@@ -659,6 +757,59 @@
   .notice {
     margin-bottom: 14px;
   }
+
+  .profiles { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  .profile {
+    flex: 1 1 120px;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px 12px;
+    padding: 10px 12px;
+    text-align: left;
+    background: var(--panel);
+    border-color: var(--line);
+    border-radius: var(--radius);
+  }
+
+  .profile strong { max-width: 100%; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .profile.active { box-shadow: inset 0 -3px var(--ok); }
+  .profile.selected { background: var(--selection); border-color: var(--accent); }
+  .profile.disabled strong { color: var(--faint); }
+  .marks { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; }
+  .editing { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-2); }
+  .editing path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+
+  .profile-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 0; }
+  .profile-bar input[type="text"] { width: 200px; }
+
+  .enabled {
+    gap: 6px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .mouse-workspace { padding: 8px 0 16px; flex: 1 0 auto; }
+
+  .sub-pane {
+    margin-top: 16px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .pane-heading {
+    margin: 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  fieldset { border: none; margin: 0; min-width: 0; padding: 0; }
 
   .warn {
     color: var(--warn);

@@ -7,7 +7,8 @@ GitHub are made from them (python3 tools/release.py notes X.Y.Z); CI checks the 
 ## Unreleased
 
 ### Added
-- **Your devices on the first screen**, each with its drawing, state and battery; a click opens it and an arrow goes back. The pages are now in a bar at the top instead of the sidebar, with Test my device and the mouse tester under Tools. On the mouse page the profiles are a small switch by the name, and a confirmed model says so in a chip, with the details in its Profile section.
+- **Two layouts to choose from**, in Settings → Appearance: Sidebar, the one PeriHub always had, and Top bar, which shows one section of the mouse at a time. Each choice, and each style of corners, is drawn as it leaves the window.
+- **Your devices on the first screen** of the Top bar layout, each with its drawing, state and battery; a click opens it and an arrow goes back. Test my device and the mouse tester are under Tools, and the profiles of the mouse are a small switch by its name.
 - **DPI on a scale**: every level has a colour and is dragged along the scale, or typed. A click on the line adds one; pulled off the line, it goes away.
 - **Mouse profiles by app** in a list at the top of the page: the desktop's and one for each app you add. The slots of the mouse's memory have a section of their own.
 - **Functions of the mouse buttons in tabs**: Commands, Keys, Macros and System, with a search over all of them, more commands (tabs, zoom, windows) and the button (G1, G2…) that has each one already. A key or combination is assigned by pressing it, and any function can be dragged onto a button of the drawing.
