@@ -101,6 +101,7 @@ export default {
   "shell.readOnly.text": "PeriHub cihazlarınızı okur ama onlara hiçbir değişiklik göndermez.",
   "shell.readOnly.turnOff": "Kapat",
   "shell.readOnly.offFailed": "Salt okunur kip kapatılamadı: {error}",
+  "shell.conflict.hint": "Çakışmaları önlemek için kapatın.",
   "shell.conflict.title": "{name} çalışıyor.",
   "shell.conflict.lgs": "Bir farenin profillerinin kendi kopyasını tutar ve siz PeriHub'ı kullanırken bunu fareye geri yazabilir ya da fareyi kontrolüne alabilir. Tepsi simgesinden kapatın ve otomatik başlatmasını devre dışı bırakın (Görev Yöneticisi → Başlangıç uygulamaları).",
   "shell.pageError": "Bu sayfada bir hata oluştu: {error}. Diğer sayfalar çalışmaya devam eder ve hata PeriHub'ın günlük dosyasında bulunur.",

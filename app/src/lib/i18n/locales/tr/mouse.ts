@@ -184,6 +184,7 @@ export default {
   "mouse.page.off.summaryFormat": "bu bellek biçimine yazılamıyor.",
   "mouse.page.off.radio": "PeriHub {receiver} üzerinden profilleri ve DPI seviyelerini değiştirir, ancak burada kayıt yapmaz. Kaydetmek için {model} cihazını USB kablosuyla bağlayın.",
   "mouse.page.off.format": "Fare artık PeriHub'ın yazamadığı bir bellek biçimi bildiriyor (profil biçimi {format}, {size} baytlık sektörler). Kayıt devre dışı. Bir fare test raporu, bu biçim için desteğin eklenmesine yardımcı olur.",
+  "mouse.page.hostTitle": "Fareyi başka bir program kontrol ediyor.",
   "mouse.page.hostBack": "Fareyi şu anda başka bir program yönetiyor. Fare burada gösterilen profilleri kullanmıyor, bu yüzden düğmeler, makrolar ve DPI seviyeleri kaydedildiği gibi çalışmayabilir. Program kapanınca PeriHub birkaç saniye içinde farenin profillerini geri verir.",
   "mouse.page.hostLeft": "G HUB gibi başka bir program fareyi yazılım denetiminde bıraktı. Fare burada gösterilen profilleri kullanmadığı için kayıtlarınız etkisiz görünebilir. O programı kapatın. PeriHub, bir bütün olarak henüz test edilmemiş bir modelde farenin denetimini kendiliğinden geri almaz.",
   "mouse.page.damaged.title": "Bu farenin belleğindeki profil listesi bozuk",

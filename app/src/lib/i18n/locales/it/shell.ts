@@ -101,6 +101,7 @@ export default {
   "shell.readOnly.text": "PeriHub legge i tuoi dispositivi ma non invia loro alcuna modifica.",
   "shell.readOnly.turnOff": "Disattiva",
   "shell.readOnly.offFailed": "Impossibile disattivare la modalità sola lettura: {error}",
+  "shell.conflict.hint": "Chiudilo per evitare conflitti.",
   "shell.conflict.title": "{name} è in esecuzione.",
   "shell.conflict.lgs": "Conserva una propria copia dei profili di un mouse e potrebbe riscriverla nel mouse, o prenderne il controllo, mentre usi PeriHub. Chiudilo dalla sua icona nell'area di notifica e disattiva il suo avvio automatico (Gestione attività → App di avvio).",
   "shell.pageError": "Questa pagina ha incontrato un errore: {error}. Le altre pagine funzionano ancora, e l'errore è nel file di log di PeriHub.",

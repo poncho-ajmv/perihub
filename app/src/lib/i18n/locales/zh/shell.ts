@@ -101,6 +101,7 @@ export default {
   "shell.readOnly.text": "PeriHub 会读取你的设备，但不会向它们发送任何更改。",
   "shell.readOnly.turnOff": "关闭",
   "shell.readOnly.offFailed": "无法关闭只读模式：{error}",
+  "shell.conflict.hint": "请退出它以避免冲突。",
   "shell.conflict.title": "{name} 正在运行。",
   "shell.conflict.lgs": "它会保留自己的一份鼠标配置文件副本，并可能在你使用 PeriHub 时将其写回鼠标或夺取控制权。请从其托盘图标退出，并关闭其自启动（任务管理器 → 启动应用）。",
   "shell.pageError": "此页面出错：{error}。其他页面仍可正常使用，该错误已记录在 PeriHub 的日志文件中。",

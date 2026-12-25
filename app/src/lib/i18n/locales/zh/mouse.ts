@@ -184,6 +184,7 @@ export default {
   "mouse.page.off.summaryFormat": "此内存格式无法写入。",
   "mouse.page.off.radio": "通过其 {receiver}，PeriHub 可以切换配置文件和 DPI 档位，但此处不会保存。请用 USB 线连接 {model} 以保存。",
   "mouse.page.off.format": "此鼠标现在上报的是 PeriHub 无法写入的内存格式（配置文件格式 {format}，每扇区 {size} 字节）：保存已禁用。鼠标测试报告有助于添加支持。",
+  "mouse.page.hostTitle": "另一个程序正在控制鼠标。",
   "mouse.page.hostBack": "当前有另一个程序在控制鼠标，因此它没有使用此处显示的配置文件：按键、宏和 DPI 档位可能无法按保存的方式工作。关闭该程序后，PeriHub 会在几秒钟内把配置文件交还给鼠标。",
   "mouse.page.hostLeft": "另一个程序（例如 G HUB）使此鼠标处于软件控制之下：它没有使用此处显示的配置文件，因此你保存的内容可能看起来毫无效果。请关闭该程序。对于没有人完整测试过的型号，PeriHub 不会自行收回鼠标控制权。",
   "mouse.page.damaged.title": "此鼠标内存中的配置文件列表已损坏",

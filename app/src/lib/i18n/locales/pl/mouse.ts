@@ -184,6 +184,7 @@ export default {
   "mouse.page.off.summaryFormat": "ten format pamięci nie może być zapisany.",
   "mouse.page.off.radio": "Przez {receiver} PeriHub przełącza profile i poziomy DPI, ale tutaj nie zapisuje. Podłącz {model} kablem USB, aby zapisać.",
   "mouse.page.off.format": "Ta mysz zgłasza teraz format pamięci, którego PeriHub nie potrafi zapisywać (format profilu {format}, sektory po {size} bajtów): zapis jest wyłączony. Raport z testu myszy pomaga go dodać.",
+  "mouse.page.hostTitle": "Inny program steruje myszą.",
   "mouse.page.hostBack": "Inny program steruje teraz myszą, więc nie używa ona pokazanych tu profili: przyciski, makra i poziomy DPI mogą nie działać tak, jak zapisano. Gdy ten program zostanie zamknięty, PeriHub w ciągu kilku sekund odda myszy jej profile.",
   "mouse.page.hostLeft": "Inny program, na przykład G HUB, zostawił tę mysz pod kontrolą oprogramowania: nie używa ona pokazanych tu profili, więc to, co zapiszesz, może wyglądać na bezskuteczne. Zamknij ten program. PeriHub nie przejmuje myszy sam w modelu, którego nikt nie przetestował w całości.",
   "mouse.page.damaged.title": "Lista profili w pamięci tej myszy jest uszkodzona",

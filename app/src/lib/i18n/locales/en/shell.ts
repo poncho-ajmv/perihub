@@ -101,6 +101,7 @@ export default {
   "shell.readOnly.text": "PeriHub reads your devices but sends them no changes.",
   "shell.readOnly.turnOff": "Turn off",
   "shell.readOnly.offFailed": "Could not turn read-only mode off: {error}",
+  "shell.conflict.hint": "Quit it to avoid conflicts.",
   "shell.conflict.title": "{name} is running.",
   "shell.conflict.lgs": "It keeps its own copy of a mouse's profiles and may write it back to the mouse, or take control of it, while you use PeriHub. Quit it from its tray icon and turn off its autostart (Task Manager → Startup apps).",
   "shell.pageError": "This page hit an error: {error}. The other pages still work, and the error is in PeriHub's log file.",

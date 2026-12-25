@@ -37,6 +37,7 @@
   import MouseButtons from "./MouseButtons.svelte";
   import MouseLighting from "./MouseLighting.svelte";
   import Icon from "../components/Icon.svelte";
+  import BriefNotice from "../components/BriefNotice.svelte";
   import MouseDrawing from "../components/MouseDrawing.svelte";
   import MouseMemory from "../components/MouseMemory.svelte";
   import MouseProfiles from "../components/MouseProfiles.svelte";
@@ -541,13 +542,9 @@
   {/await}
 {/if}
 {#if info?.host_mode}
-  <div class="notice" class:error={editable} class:info={!editable}>
-    {#if info.switches_back}
-      {t("mouse.page.hostBack")}
-    {:else}
-      {t("mouse.page.hostLeft")}
-    {/if}
-  </div>
+  <BriefNotice title={t("mouse.page.hostTitle")} bad={editable}>
+    {info.switches_back ? t("mouse.page.hostBack") : t("mouse.page.hostLeft")}
+  </BriefNotice>
 {/if}
 
 {#if info && mouse?.profile_list === "damaged"}

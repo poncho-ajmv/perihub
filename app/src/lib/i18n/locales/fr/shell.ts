@@ -101,6 +101,7 @@ export default {
   "shell.readOnly.text": "PeriHub lit vos appareils mais ne leur envoie aucune modification.",
   "shell.readOnly.turnOff": "Désactiver",
   "shell.readOnly.offFailed": "Impossible de désactiver le mode lecture seule : {error}",
+  "shell.conflict.hint": "Quittez-le pour éviter les conflits.",
   "shell.conflict.title": "{name} est en cours d'exécution.",
   "shell.conflict.lgs": "Il garde sa propre copie des profils d'une souris et peut la réécrire dans la souris, ou en prendre le contrôle, pendant que vous utilisez PeriHub. Quittez-le depuis son icône de la zone de notification et désactivez son démarrage automatique (Gestionnaire des tâches → Applications de démarrage).",
   "shell.pageError": "Cette page a rencontré une erreur : {error}. Les autres pages fonctionnent toujours, et l'erreur figure dans le fichier journal de PeriHub.",

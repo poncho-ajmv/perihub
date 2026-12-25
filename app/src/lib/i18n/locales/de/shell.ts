@@ -101,6 +101,7 @@ export default {
   "shell.readOnly.text": "PeriHub liest deine Geräte, sendet ihnen aber keine Änderungen.",
   "shell.readOnly.turnOff": "Ausschalten",
   "shell.readOnly.offFailed": "Der Nur-Lese-Modus konnte nicht ausgeschaltet werden: {error}",
+  "shell.conflict.hint": "Beende es, um Konflikte zu vermeiden.",
   "shell.conflict.title": "{name} läuft.",
   "shell.conflict.lgs": "Es führt eine eigene Kopie der Profile einer Maus und kann sie in die Maus zurückschreiben oder die Kontrolle über sie übernehmen, während du PeriHub benutzt. Beende es über sein Tray-Symbol und deaktiviere seinen Autostart (Task-Manager → Autostart-Apps).",
   "shell.pageError": "Auf dieser Seite ist ein Fehler aufgetreten: {error}. Die anderen Seiten funktionieren weiter, und der Fehler steht in der Protokolldatei von PeriHub.",

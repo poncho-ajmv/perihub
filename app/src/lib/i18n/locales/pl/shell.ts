@@ -101,6 +101,7 @@ export default {
   "shell.readOnly.text": "PeriHub odczytuje twoje urządzenia, ale nie wysyła do nich żadnych zmian.",
   "shell.readOnly.turnOff": "Wyłącz",
   "shell.readOnly.offFailed": "Nie udało się wyłączyć trybu tylko do odczytu: {error}",
+  "shell.conflict.hint": "Zamknij go, aby uniknąć konfliktów.",
   "shell.conflict.title": "{name} jest uruchomiony.",
   "shell.conflict.lgs": "Trzyma własną kopię profili myszy i może zapisać ją z powrotem w myszy albo przejąć nad nią kontrolę, gdy używasz PeriHub. Zamknij go z ikony w zasobniku i wyłącz jego autostart (Menedżer zadań → Aplikacje startowe).",
   "shell.pageError": "Na tej stronie wystąpił błąd: {error}. Pozostałe strony nadal działają, a błąd jest w pliku dziennika PeriHub.",

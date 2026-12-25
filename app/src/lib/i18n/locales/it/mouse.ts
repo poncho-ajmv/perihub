@@ -184,6 +184,7 @@ export default {
   "mouse.page.off.summaryFormat": "formato di memoria non scrivibile.",
   "mouse.page.off.radio": "Tramite {receiver}, PeriHub cambia profili e livelli DPI, ma qui non salva. Collega {model} via cavo USB per salvare.",
   "mouse.page.off.format": "Il mouse segnala un formato di memoria che PeriHub non può scrivere (formato profilo {format}, settori da {size} byte). Il salvataggio è disabilitato. Un rapporto di prova aiuta ad aggiungere il supporto.",
+  "mouse.page.hostTitle": "Un altro programma controlla il mouse.",
   "mouse.page.hostBack": "Un altro programma controlla il mouse, che non usa i profili mostrati qui. Pulsanti, macro e livelli DPI potrebbero non funzionare come salvati. Quando il programma viene chiuso, PeriHub restituisce i profili al mouse entro pochi secondi.",
   "mouse.page.hostLeft": "Un altro programma, come G HUB, ha lasciato il mouse sotto controllo software. Il mouse non usa i profili qui mostrati e i salvataggi possono sembrare senza effetto. Chiudi quel programma. PeriHub non riprende il controllo automaticamente su un modello che nessuno ha ancora testato nel suo insieme.",
   "mouse.page.damaged.title": "L’elenco dei profili nella memoria del mouse è danneggiato",

@@ -101,6 +101,7 @@ export default {
   "shell.readOnly.text": "PeriHub lee tus dispositivos, pero no les envía ningún cambio.",
   "shell.readOnly.turnOff": "Desactivar",
   "shell.readOnly.offFailed": "No se pudo desactivar el modo de solo lectura: {error}",
+  "shell.conflict.hint": "Ciérralo para evitar conflictos.",
   "shell.conflict.title": "{name} se está ejecutando.",
   "shell.conflict.lgs": "Guarda su propia copia de los perfiles de un ratón y puede volver a escribirla en el ratón, o tomar su control, mientras usas PeriHub. Ciérralo desde el icono de la bandeja y desactiva su inicio automático (Administrador de tareas → Aplicaciones de inicio).",
   "shell.pageError": "Esta página tuvo un error: {error}. Las demás páginas siguen funcionando y el error está en el archivo de registro de PeriHub.",

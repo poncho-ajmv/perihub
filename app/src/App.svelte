@@ -12,6 +12,7 @@
   import Keyboard from "./pages/Keyboard.svelte";
   import AppProfiles from "./pages/AppProfiles.svelte";
   import GameLighting from "./pages/GameLighting.svelte";
+  import BriefNotice from "./components/BriefNotice.svelte";
   import Mouse from "./pages/Mouse.svelte";
   import CorsairDevice from "./pages/CorsairDevice.svelte";
   import LogitechDevice from "./pages/LogitechDevice.svelte";
@@ -563,13 +564,9 @@
         {#if readOnlyError}<div class="notice error" role="alert">{t("shell.readOnly.offFailed", { error: readOnlyError })}</div>{/if}
       {/if}
       {#each status.conflicts as name (name)}
-        <div class="notice error conflict">
-          {#if name === "Logitech Gaming Software"}
-            <b>{t("shell.conflict.title", { name })}</b> {t("shell.conflict.lgs")}
-          {:else}
-            <b>{t("shell.conflict.title", { name })}</b> {t("shell.conflict.generic")}
-          {/if}
-        </div>
+        <BriefNotice title={t("shell.conflict.title", { name })} hint={t("shell.conflict.hint")}>
+          {name === "Logitech Gaming Software" ? t("shell.conflict.lgs") : t("shell.conflict.generic")}
+        </BriefNotice>
       {/each}
       <!-- A page that throws says so here, and the others still open (issue #40). -->
       {#key page}<svelte:boundary onerror={(e) => logInterfaceError(`page ${page}`, e)}>
@@ -677,10 +674,6 @@
   nav > button.active, nav :global(.toggle.active) { color: var(--accent); }
 
   .settings { display: flex; align-items: center; gap: 10px; margin-left: auto; }
-
-  .conflict {
-    margin-bottom: 18px;
-  }
 
   .read-only {
     justify-content: space-between;

@@ -184,6 +184,7 @@ export default {
   "mouse.page.off.summaryFormat": "this memory format cannot be written.",
   "mouse.page.off.radio": "Through its {receiver} PeriHub switches profiles and DPI levels, but it does not save here. Connect the {model} with its USB cable to save.",
   "mouse.page.off.format": "This mouse now reports a memory format PeriHub cannot write (profile format {format}, {size}-byte sectors): saving is disabled. A mouse test report helps add it.",
+  "mouse.page.hostTitle": "Another program controls the mouse.",
   "mouse.page.hostBack": "Another program controls the mouse right now, so it is not using the profiles shown here: buttons, macros and DPI levels may not work as saved. When that program is closed, PeriHub gives the mouse back its profiles within a few seconds.",
   "mouse.page.hostLeft": "Another program, such as G HUB, left this mouse under software control: it is not using the profiles shown here, so what you save may seem to do nothing. Close that program. PeriHub does not take the mouse back by itself on a model nobody has tested as a whole.",
   "mouse.page.damaged.title": "The profile list in this mouse's memory is damaged",

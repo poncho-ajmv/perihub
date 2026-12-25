@@ -101,6 +101,7 @@ export default {
   "shell.readOnly.text": "O PeriHub lê seus dispositivos, mas não envia alterações a eles.",
   "shell.readOnly.turnOff": "Desativar",
   "shell.readOnly.offFailed": "Não foi possível desativar o modo somente leitura: {error}",
+  "shell.conflict.hint": "Feche-o para evitar conflitos.",
   "shell.conflict.title": "{name} está em execução.",
   "shell.conflict.lgs": "Ele mantém uma cópia própria dos perfis do mouse e pode gravá-la de volta no mouse, ou assumir o controle dele, enquanto você usa o PeriHub. Feche-o pelo ícone da bandeja e desative a inicialização automática dele (Gerenciador de Tarefas → Aplicativos de inicialização).",
   "shell.pageError": "Esta página encontrou um erro: {error}. As outras páginas continuam funcionando, e o erro está no arquivo de log do PeriHub.",

@@ -184,6 +184,7 @@ export default {
   "mouse.page.off.summaryFormat": "no se puede escribir en este formato de memoria.",
   "mouse.page.off.radio": "Mediante su {receiver}, PeriHub cambia los perfiles y niveles de DPI, pero aquí no guarda. Conecta el {model} con su cable USB para guardar.",
   "mouse.page.off.format": "Este ratón informa ahora de un formato de memoria en el que PeriHub no puede escribir (formato de perfil {format}, sectores de {size} bytes): el guardado está desactivado. Un informe de prueba ayudaría a añadir compatibilidad.",
+  "mouse.page.hostTitle": "Otro programa controla el ratón.",
   "mouse.page.hostBack": "Otro programa controla el ratón ahora, así que no está usando los perfiles que se muestran aquí: puede que los botones, las macros y los niveles de DPI no funcionen como se guardaron. Cuando cierres ese programa, PeriHub devolverá los perfiles al ratón en unos segundos.",
   "mouse.page.hostLeft": "Otro programa, como G HUB, dejó este ratón bajo control de software: no está usando los perfiles que se muestran aquí, así que quizá parezca que lo que guardas no tiene efecto. Cierra ese programa. PeriHub no recupera el control por sí solo en un modelo que no se haya probado íntegramente.",
   "mouse.page.damaged.title": "La lista de perfiles de la memoria del ratón está dañada",

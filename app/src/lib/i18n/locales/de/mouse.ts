@@ -184,6 +184,7 @@ export default {
   "mouse.page.off.summaryFormat": "Dieses Speicherformat kann nicht geschrieben werden.",
   "mouse.page.off.radio": "Über {receiver} wechselt PeriHub Profile und DPI-Stufen, speichert hier aber nicht. Verbinde die {model} zum Speichern per USB-Kabel.",
   "mouse.page.off.format": "Diese Maus meldet jetzt ein Speicherformat, das PeriHub nicht schreiben kann (Profilformat {format}, Sektoren mit {size} Byte): Speichern ist deaktiviert. Ein Maus-Testbericht hilft, es hinzuzufügen.",
+  "mouse.page.hostTitle": "Ein anderes Programm steuert die Maus.",
   "mouse.page.hostBack": "Ein anderes Programm steuert die Maus gerade, daher verwendet sie die hier gezeigten Profile nicht: Tasten, Makros und DPI-Stufen funktionieren womöglich nicht wie gespeichert. Sobald dieses Programm geschlossen ist, gibt PeriHub der Maus ihre Profile innerhalb weniger Sekunden zurück.",
   "mouse.page.hostLeft": "Ein anderes Programm, etwa G HUB, hat diese Maus unter Softwaresteuerung gelassen: Sie verwendet die hier gezeigten Profile nicht, daher scheint Gespeichertes eventuell nichts zu bewirken. Schließe dieses Programm. PeriHub übernimmt die Maus bei einem Modell, das niemand vollständig getestet hat, nicht von selbst zurück.",
   "mouse.page.damaged.title": "Die Profilliste im Speicher dieser Maus ist beschädigt",

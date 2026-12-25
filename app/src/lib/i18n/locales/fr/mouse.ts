@@ -184,6 +184,7 @@ export default {
   "mouse.page.off.summaryFormat": "impossible d’écrire dans ce format de mémoire.",
   "mouse.page.off.radio": "Via {receiver}, PeriHub change de profil et de niveau de DPI, mais n’enregistre pas ici. Branchez {model} avec son câble USB pour enregistrer.",
   "mouse.page.off.format": "La souris indique un format de mémoire que PeriHub ne sait pas écrire (format de profil {format}, secteurs de {size} octets). L’enregistrement est désactivé. Un rapport de test facilite sa prise en charge.",
+  "mouse.page.hostTitle": "Un autre programme contrôle la souris.",
   "mouse.page.hostBack": "Un autre programme contrôle la souris. Les profils affichés ici ne sont donc pas utilisés, et les boutons, macros et niveaux de DPI peuvent différer des réglages enregistrés. À la fermeture de ce programme, PeriHub rend ses profils à la souris sous quelques secondes.",
   "mouse.page.hostLeft": "Un autre programme, comme G HUB, a laissé la souris sous contrôle logiciel. Elle n’utilise pas les profils affichés ici et vos enregistrements peuvent sembler sans effet. Fermez ce programme. PeriHub ne reprend pas automatiquement le contrôle d’un modèle qui n’a jamais été testé dans son ensemble.",
   "mouse.page.damaged.title": "La liste des profils en mémoire est endommagée",
