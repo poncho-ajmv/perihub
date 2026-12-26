@@ -57,11 +57,13 @@
     /** Connected mice PeriHub recognized and could not open. */
     unopened?: UnopenedMouse[];
     initialTab?: string;
-    /** Opens the page of the apps and their profiles. */
+    /** The app whose profile was opened. */
+    openedApp?: string | null;
+    /** Opens the list to choose an app that gets a profile. */
     onapps?: () => void;
   }
 
-  let { info, error: connectError, asleep, receivers = [], unopened = [], initialTab, onapps }: Props = $props();
+  let { info, error: connectError, asleep, receivers = [], unopened = [], initialTab, openedApp, onapps }: Props = $props();
   /** Paired devices PeriHub can only describe: their notice replaces the connection error. */
   const unsupported = $derived(receivers.some((r) => r.unsupported.length > 0));
   /** The mouse behind this receiver has a report of its own, which says more than the receiver's. */
@@ -441,7 +443,7 @@
   {#if info && mouse}
     {#if draft && prefs.layout === "topbar"}
       <MouseProfiles {deviceKey} profiles={mouse.profiles} active={mouse.active_profile} {selected} unsaved={isUnsaved}
-        disabled={!!busy} onselect={selectProfile} {onapps} />
+        disabled={!!busy} onselect={selectProfile} opened={openedApp} {onapps} />
     {/if}
     <div class="telemetry" aria-label={t("mouse.page.liveState")}>
       {#if prefs.layout === "sidebar"}

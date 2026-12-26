@@ -128,6 +128,13 @@
   /** And the step the prompt asks for: what this computer has not sent for that device yet. */
   let wizardStartAt = $state<MissingStep | null>(null);
 
+  /** The app whose mouse profile was opened from the list of apps. */
+  let openedApp = $state<string | null>(null);
+  function openProfile(section: string, n: number, app?: string) {
+    openedApp = app ?? null;
+    go("mouse", `${section}-${n}`);
+  }
+
   /** Where the user asked to go while the page had unsaved changes. */
   let leaving = $state<{ page: Page; tab?: string } | null>(null);
   /** The address of the page on screen, to go back to it when leaving is refused. */
@@ -608,6 +615,8 @@
             unsupported={status.unsupported_keyboard}
             initialTab={tab}
           />{/key}
+      {:else if page === "mouse" && tab === "choose" && status.mouse}
+        <AppProfiles {status} choosing onslot={(n, app) => openProfile("buttons", n, app)} />
       {:else if page === "mouse"}
         {#key tab}<Mouse
             info={status.mouse}
@@ -616,7 +625,8 @@
             receivers={status.receivers.filter((r) => !r.direct)}
             unopened={status.mouse_unopened}
             initialTab={tab}
-            onapps={() => go("profiles")}
+            {openedApp}
+            onapps={status.mouse?.verified ? () => go("mouse", "choose") : undefined}
           />{/key}
       {:else if page === "g300"}
         <G300 info={status.g300} error={status.g300_error} />
@@ -651,7 +661,7 @@
       {:else if page === "tester"}
         <MouseTester />
       {:else if page === "profiles"}
-        <AppProfiles {status} onslot={(n) => go("mouse", `dpi-${n}`)} />
+        <AppProfiles {status} onslot={(n, app) => openProfile("dpi", n, app)} />
       {:else if page === "game-lighting"}
         <GameLighting />
       {:else if page === "settings"}

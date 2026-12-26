@@ -18,11 +18,13 @@
     unsaved: (n: number) => boolean;
     disabled: boolean;
     onselect: (n: number) => void;
-    /** Opens the page where apps get a profile. */
+    /** The app whose profile was opened: another one may use the same slot. */
+    opened?: string | null;
+    /** Opens the list to choose an app that gets a profile. */
     onapps?: () => void;
   }
 
-  let { deviceKey, profiles, active, selected, unsaved, disabled, onselect, onapps }: Props = $props();
+  let { deviceKey, profiles, active, selected, unsaved, disabled, onselect, opened: asked, onapps }: Props = $props();
   let opened = $state(false);
   let root = $state<HTMLElement>();
   /** Null where PeriHub cannot see which app is in front. */
@@ -47,6 +49,7 @@
       if (i.support.kind !== "supported") return;
       other = i.profiles.other_mouse_profile ?? null;
       apps = i.profiles.rules.filter((r) => has(r.mouse_profile));
+      picked = apps.find((r) => r.app === asked) ?? null;
       if (apps.length) api.appIcons(apps.map((r) => r.app)).then((found) => (icons = found), () => {});
     }, () => {});
   });
@@ -90,7 +93,7 @@
         {@render row(t("settings.appProfiles.outside"), desktop, null)}
         {#each apps ?? [] as rule (rule.app)}{@render row(rule.name || rule.app, rule.mouse_profile!, rule)}{/each}
       </div>
-      {#if apps && onapps}<button class="manage" onclick={onapps}>{t("mouse.page.manageProfiles")}</button>{/if}
+      {#if apps && onapps}<button class="manage" onclick={onapps}><Icon name="plus" size={16} />{t("mouse.page.chooseApp")}</button>{/if}
     </div>
   {/if}
 </div>
@@ -109,5 +112,5 @@
   .item { display: flex; flex: none; align-items: center; gap: 12px; padding: 9px 8px; font-weight: 500; text-align: left; background: transparent; border-color: transparent; }
   .item:hover:not(:disabled) { background: var(--panel-2); }
   .item[aria-pressed="true"] { color: var(--accent-2); background: var(--selection); }
-  .manage { padding: 13px; font-size: 13px; background: transparent; border: 0 solid var(--line); border-top-width: 1px; border-radius: 0 0 12px 12px; }
+  .manage { display: flex; align-items: center; gap: 12px; padding: 13px 17px; color: var(--accent-2); text-align: left; background: transparent; border: 0 solid var(--line); border-top-width: 1px; border-radius: 0 0 12px 12px; }
 </style>

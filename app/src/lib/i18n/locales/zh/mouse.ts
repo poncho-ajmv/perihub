@@ -197,7 +197,7 @@ export default {
   "mouse.section.memory": "内存",
   "mouse.page.memoryTitle": "板载内存",
   "mouse.page.slotN": "插槽 {n}",
-  "mouse.page.manageProfiles": "管理配置文件",
+  "mouse.page.chooseApp": "选择游戏或应用",
   "mouse.page.profilesLabel": "配置文件",
   "mouse.page.active": "当前",
   "mouse.page.activeTitle": "鼠标当前正在使用的配置文件",

@@ -244,7 +244,7 @@ describe("App profiles", () => {
     expect(screen.getByRole("dialog").textContent).toContain("disk full");
     await open("Set up the profile");
     await flush();
-    expect(onslot).toHaveBeenCalledWith(2);
+    expect(onslot).toHaveBeenCalledWith(2, "WINWORD.EXE");
     page.unmount();
     expect(api.setProfiles).toHaveBeenCalledTimes(2);
   });
@@ -271,6 +271,59 @@ describe("App profiles", () => {
     expect(lastSaved().rules.map((r: { app: string; mouse_profile: number }) => [r.app, r.mouse_profile])).toEqual([
       ["a.exe", 2], ["b.exe", null], ["c.exe", null], ["WINWORD.EXE", 3],
     ]);
+  });
+
+  describe("chosen from the page of the mouse", () => {
+    const start = async (rules: unknown[], onslot = vi.fn()) => {
+      api.profiles.mockResolvedValue(windows({ profiles: { enabled: true, rules } as ProfilesInfo["profiles"] }));
+      api.installedApps.mockResolvedValue([rivals, word]);
+      render(AppProfiles, { status: { ...status, mouse }, onslot, choosing: true });
+      await flush();
+      return onslot;
+    };
+    const choose = async (name: RegExp | string) => { await open(name); await flush(); await flush(); };
+
+    it("gives the app a new profile, saves it and goes there in one click", async () => {
+      const onslot = await start([own("a.exe", 2)]);
+      expect(document.activeElement).toBe(screen.getByLabelText("Search apps and games"));
+      expect(screen.getByRole("link", { name: "G502" }).getAttribute("href")).toBe("#mouse");
+      await choose("Marvel Rivals");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(lastSaved().rules).toMatchObject([{ app: "a.exe", mouse_profile: 2 }, { app: "Marvel.exe", mouse_profile: 3 }]);
+      expect(onslot).toHaveBeenCalledExactlyOnceWith(3, "Marvel.exe");
+    });
+
+    it("goes to the profile an app already has", async () => {
+      const onslot = await start([{ ...own("Marvel.exe", 2), kind: "game" }]);
+      expect(button(/^Games 1/)).toBeTruthy();
+      await choose("Marvel Rivals With a profile");
+      expect(onslot).toHaveBeenCalledExactlyOnceWith(2, "Marvel.exe");
+      expect(lastSaved().rules).toHaveLength(1);
+    });
+
+    it("asks only when no profile is left", async () => {
+      const onslot = await start([own("a.exe", 2), own("b.exe", 3)]);
+      await choose("Marvel Rivals");
+      expect(onslot).not.toHaveBeenCalled();
+      const ask = screen.getByRole("group", { name: /^Every profile of the mouse is in use/ });
+      await fireEvent.click([...ask.querySelectorAll("button")][0]);
+      await flush();
+      expect(onslot).toHaveBeenCalledExactlyOnceWith(2, "Marvel.exe");
+      expect(lastSaved().rules).toMatchObject([{ app: "a.exe", mouse_profile: null }, { app: "b.exe", mouse_profile: 3 }, { app: "Marvel.exe", mouse_profile: 2 }]);
+    });
+
+    it("asks to turn on the only one left when it is off", async () => {
+      const off = (enabled: boolean) => ({ active_profile: 1, profiles: [1, 2, 3].map((number) => ({ number, enabled: number < 3 || enabled })) });
+      api.mouseState.mockResolvedValue(off(false));
+      api.setProfileEnabled.mockResolvedValue(off(true));
+      const onslot = await start([own("a.exe", 2)]);
+      await choose("Marvel Rivals");
+      expect(onslot).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog").textContent).toContain("This profile is disabled on the mouse.");
+      await choose("Turn on");
+      expect(api.setProfileEnabled).toHaveBeenCalledWith(3, true);
+      expect(onslot).toHaveBeenCalledExactlyOnceWith(3, "Marvel.exe");
+    });
   });
 
   it("uses one profile in several apps", async () => {

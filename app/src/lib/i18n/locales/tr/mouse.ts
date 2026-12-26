@@ -197,7 +197,7 @@ export default {
   "mouse.section.memory": "Bellek",
   "mouse.page.memoryTitle": "Dahili bellek",
   "mouse.page.slotN": "Yuva {n}",
-  "mouse.page.manageProfiles": "Profilleri yönet",
+  "mouse.page.chooseApp": "Oyun veya uygulama seç",
   "mouse.page.profilesLabel": "Profiller",
   "mouse.page.active": "Etkin",
   "mouse.page.activeTitle": "Farenin şu anda kullandığı profil",

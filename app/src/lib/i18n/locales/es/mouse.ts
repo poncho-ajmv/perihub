@@ -197,7 +197,7 @@ export default {
   "mouse.section.memory": "Memoria",
   "mouse.page.memoryTitle": "Memoria integrada",
   "mouse.page.slotN": "Ranura {n}",
-  "mouse.page.manageProfiles": "Administrar perfiles",
+  "mouse.page.chooseApp": "Elegir un juego o aplicación",
   "mouse.page.profilesLabel": "Perfiles",
   "mouse.page.active": "Activo",
   "mouse.page.activeTitle": "El perfil que usa el ratón ahora",

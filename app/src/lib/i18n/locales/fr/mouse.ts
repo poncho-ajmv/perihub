@@ -197,7 +197,7 @@ export default {
   "mouse.section.memory": "Mémoire",
   "mouse.page.memoryTitle": "Mémoire intégrée",
   "mouse.page.slotN": "Emplacement {n}",
-  "mouse.page.manageProfiles": "Gérer les profils",
+  "mouse.page.chooseApp": "Choisir un jeu ou une application",
   "mouse.page.profilesLabel": "Profils",
   "mouse.page.active": "Actif",
   "mouse.page.activeTitle": "Le profil actuellement utilisé par la souris",

@@ -251,8 +251,13 @@ describe("the list of profiles", () => {
     expect(screen.getByRole("button", { name: "Profiles: PEAK" })).toBeTruthy();
     expect((await list()).map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "false", "true"]);
     expect(api.setActiveProfile).not.toHaveBeenCalled();
-    await fireEvent.click(screen.getByRole("button", { name: "Manage profiles" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Choose a game or app" }));
     expect(onapps).toHaveBeenCalledOnce();
+    cleanup();
+    // Opened from the list of apps: the one chosen there.
+    render(Mouse, { props: { info, error: null, asleep: null, initialTab: "buttons-2", openedApp: "peak.exe" } });
+    await wait(0);
+    expect(screen.getByRole("button", { name: "Profiles: PEAK" })).toBeTruthy();
     api.profiles.mockReset();
   });
 
