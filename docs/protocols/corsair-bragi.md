@@ -80,7 +80,7 @@ Other commands exist (reading data, probing a handle). PeriHub does not use them
 
 | Property | Meaning | Values |
 |---|---|---|
-| `0x01` | polling rate | 1 = 125 Hz, 2 = 250 Hz, 3 = 500 Hz, 4 = 1000 Hz, 5 = 2000 Hz, 6 = 4000 Hz, 7 = 8000 Hz **(both)** |
+| `0x01` | polling rate | 1 = 125 Hz, 2 = 250 Hz, 3 = 500 Hz, 4 = 1000 Hz, 5 = 2000 Hz, 6 = 4000 Hz, 7 = 8000 Hz **(both)**; PeriHub only writes this property on wired Bragi mice (never on keyboards or wireless receivers) |
 | `0x02` | brightness | 0–1000 (ckb-next) |
 | `0x03` | mode | 1 = hardware (the device follows its own settings), 2 = software (the host drives it) **(both)** |
 | `0x0f` | battery level | 0–1000, tenths of a percent: both divide it by 10 **(both)** |
@@ -267,6 +267,16 @@ report the same product id through property `0x12`.
 With 128-byte packets the layout is the same: only the packet is longer, so more data fits in
 each write.
 
+Confirmed read-only and session-lighting observations on wired mice:
+
+- **KATAR PRO XT (`1bac`)** (issue 539, PeriHub 0.18.1 on Windows): firmware `1.7.30`, mode `1`,
+  polling rate `1000 Hz` (`0x01` = 4), DPI `1500` (`0x21` = `0x05dc`), 1 LED, no read errors. The
+  tester confirmed the firmware, polling rate and DPI (model name answered "not sure"). Session
+  lighting on resource `0x01` turned the mouse blue and restored cleanly (`write_roundtrip` and
+  `restored` passed); the write log shows the 20-second auto-undo closing lighting and restoring
+  hardware mode at `12:28:24` and `12:28:52`, while `undo_restored` falsely reported a timeout
+  because of the cached-status bug fixed in PR #525 (issue 519).
+
 ## Keyboards PeriHub recognizes
 
 On their USB cable, HID interface 1 (OpenLinkHub). Packets are larger on many keyboards: 128,
@@ -282,7 +292,9 @@ there): PeriHub opens neither, only interface 1.
 
 Not known: whether every key still types normally while a keyboard is in software mode.
 OpenLinkHub handles some keys itself in software mode (the volume dial and FN layer on the
-K70 CORE). The 15-second confirmation gives the keyboard back without any key or click.
+K70 CORE). On a K70 PRO TKL (`2b14`, issue 508), the volume knob and the two buttons beside it
+stopped responding while software mode (`0x03` = 2) was active. The 15-second confirmation gives
+the keyboard back without any key or click.
 
 | Keyboard | Product id | Packet | LEDs | Source of the LED count |
 |---|---|---|---|---|
@@ -375,7 +387,12 @@ OpenRGB itself do not know this model. The sources differ on the length:
 
 So PeriHub opens `0x22` on handle 0 and writes 125 LEDs: 377 bytes, two packets. That covers every key and the iCUE button,
 is shorter than anything a source reports trouble with, and leaves the game mode button dark on purpose. Its author used
-handles 0 and 1 with the same result. Not tried with PeriHub yet.
+handles 0 and 1 with the same result. Tested on a real UK English ISO K70 PRO TKL (`0x41` = 2, firmware 1.12.54, 1000 Hz)
+with test build `test/k70-pro-tkl-508@4843e33` on Linux (issue 508, 2026-12-26): opening `0x22` and writing 125 LEDs
+succeeded (6 writes ok, 0 refused), the keys changed colour, the game mode knob stayed dark as intended, and turning
+custom lighting off restored the keyboard's original lighting (`00:32:38` to `00:32:46`). However, the tester reported that
+the volume knob and the two buttons beside it did not work while software mode (`0x03` = 2) was active. Normal typing and
+staying lit past one minute after confirmation were not yet confirmed, so it remains experimental.
 
 PeriHub writes resource `0x22` on: `1bc0`, `2b14`.
 
