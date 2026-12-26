@@ -803,6 +803,38 @@ class TestWorkflowSafetyAndIdempotency(unittest.TestCase):
         self.assertIn('[[ "$comment_issue" != */issues/"$ISSUE" ]]', confirm_wf.text)
         self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', confirm_wf.text)
 
+    def test_confirm_workflow_avoids_untrusted_checkout(self) -> None:
+        confirm_wf = self.workflows["confirm.yml"]
+        checkout_steps = [
+            step
+            for step in re.split(r"\n\s+- ", confirm_wf.text)
+            if step.startswith("uses: actions/checkout@")
+            or "\n" in step
+            and re.search(r"(?m)^\s*uses:\s*actions/checkout@", step)
+        ]
+        self.assertEqual(len(checkout_steps), 2)
+        for idx, step in enumerate(checkout_steps, 1):
+            with self.subTest(checkout_step=idx):
+                self.assertNotRegex(step, r"(?m)^\s*ref:.*\$\{\{")
+                self.assertRegex(step, r"(?m)^\s*ref:\s*main\s*(?:#.*)?$")
+        # Both decide and open jobs must reject traversal/invalid ref shapes in test branch names.
+        for var in ("$branch", "$BASE_BRANCH"):
+            with self.subTest(branch_var=var):
+                self.assertIn(f'[[ "{var}" == *..*', confirm_wf.text)
+                self.assertIn(f'"{var}" == *//*', confirm_wf.text)
+                self.assertIn(f'"{var}" == */', confirm_wf.text)
+                self.assertIn(f'"{var}" == *.lock', confirm_wf.text)
+        # Explicit ref verification and fetch from refs/heads/ before checking out the test branch.
+        self.assertIn('git ls-remote --exit-code --heads origin "refs/heads/$BASE_BRANCH"', confirm_wf.text)
+        self.assertIn(
+            'git fetch --no-tags --depth=1 origin "refs/heads/$BASE_BRANCH:refs/remotes/origin/$BASE_BRANCH"',
+            confirm_wf.text,
+        )
+        self.assertIn(
+            'git checkout -B "$BASE_BRANCH" "refs/remotes/origin/$BASE_BRANCH"',
+            confirm_wf.text,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
