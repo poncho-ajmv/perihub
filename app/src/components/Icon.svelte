@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type IconName = "keyboard" | "mouse" | "profiles" | "settings" | "report" | "heart" | "chat" | "discord" | "issue" | "star" | "coffee" | "plus" | "close" | "back" | "down" | "gear" | "edit" | "dpi" | "light" | "palette" | "power" | "lock" | "pulse" | "info" | "search" | "memory";
+  export type IconName = "keyboard" | "mouse" | "profiles" | "settings" | "report" | "heart" | "chat" | "discord" | "issue" | "star" | "coffee" | "plus" | "restore" | "off" | "copy" | "paste" | "swap" | "share" | "undo" | "right" | "close" | "back" | "down" | "gear" | "edit" | "dpi" | "light" | "palette" | "power" | "lock" | "pulse" | "info" | "search" | "memory";
 </script>
 
 <script lang="ts">
@@ -48,6 +48,22 @@
     <path d="M9.5 3v3.500M14.500 3v3.500M9.500 17.500V21M14.500 17.500V21M3 9.500h3.500M3 14.500h3.500M17.500 9.500H21M17.500 14.500H21" />
   {:else if name === "plus"}
     <path d="M12 5v14M5 12h14" />
+  {:else if name === "restore"}
+    <path d="M4 9h10a6 6 0 0 1 0 12H9M4 9l4-4M4 9l4 4" />
+  {:else if name === "off"}
+    <circle cx="12" cy="12" r="8.5" /><path d="m6 6 12 12" />
+  {:else if name === "copy"}
+    <rect x="9" y="9" width="11" height="11" rx="2" /><path d="M15 5V4H4v11h1" />
+  {:else if name === "paste"}
+    <rect x="5" y="5" width="14" height="16" rx="2" /><path d="M9 3h6v4H9z" />
+  {:else if name === "swap"}
+    <path d="M4 8h15l-4-4M20 16H5l4 4" />
+  {:else if name === "share"}
+    <rect x="3" y="4" width="8" height="8" rx="2" /><rect x="13" y="12" width="8" height="8" rx="2" /><path d="M14 8h3v1M7 15v1h3" />
+  {:else if name === "undo"}
+    <path d="M4 12a8 8 0 1 0 3-6M4 4v5h5" />
+  {:else if name === "right"}
+    <path d="m9 6 6 6-6 6" />
   {:else if name === "close"}
     <path d="M6 6l12 12M18 6 6 18" />
   {:else if name === "back"}
