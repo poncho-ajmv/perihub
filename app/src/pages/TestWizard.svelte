@@ -10,6 +10,7 @@
   import ManualCopy from "../components/ManualCopy.svelte";
   import NoChannel from "../components/NoChannel.svelte";
   import GithubSend from "../components/GithubSend.svelte";
+  import TryTestBuildModal from "../components/TryTestBuildModal.svelte";
   import { copyText } from "../lib/clipboard";
   import { userNames } from "../lib/redact";
   import { machineReportBlock } from "../lib/machineReport";
@@ -99,6 +100,7 @@
   let writes = $state<WriteEntry[] | null>(null);
   let copied = $state(false);
   let opened = $state(false);
+  let showTestBuilds = $state(false);
   let error = $state<string | null>(null);
   /** The report, when no clipboard took it: shown to select and copy by hand. */
   let manual = $state<string | null>(null);
@@ -543,8 +545,9 @@
       </div>
     {/if}
   {/if}
-  <div class="row nav">
+  <div class="row nav wrap">
     <button type="button" class="primary" disabled={!picked || !version} onclick={() => move(1)}>{t("settings.wizard.next")}</button>
+    <button type="button" onclick={() => (showTestBuilds = true)}>{t("settings.testBuilds.button")}</button>
   </div>
 {:else if step === "read"}
   <div class="notice info">
@@ -771,6 +774,10 @@
       {paste ? t("settings.wizard.openedPaste") : t("settings.wizard.opened")}
     </div>
   {/if}
+{/if}
+
+{#if showTestBuilds}
+  <TryTestBuildModal {status} unknown={unknown ?? []} onclose={() => (showTestBuilds = false)} />
 {/if}
 
 <style>

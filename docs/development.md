@@ -141,6 +141,31 @@ family needs a header in `crates/xtask/src/udev.rs`, which says what the rule op
 generator stops until it is there. The level is worked out from the driver: read-only when it may
 send only read commands, experimental otherwise.
 
+### Developer helpers
+
+To add a model to a supported family table (`evision`, `wraith`, `yjx`, `sinowealth`,
+`sinowealth-keyboard`, `attack-shark`, `mchose`, `asus`, `pulsar`, `corsair-legacy`,
+`steelseries-apex`), update `CHANGELOG.md` under `## Unreleased` / `### New devices`, and run
+`cargo xtask gen` in one step:
+
+```sh
+cargo xtask add-model <family> <vvvv:pppp> --name "<Model Name>" [--issue <N>] [--source "<Source>"] [--dry-run]
+```
+
+Pass `--dry-run` to preview the exact entry and changelog line without writing any file. The
+command validates lowercase hex IDs, rejects duplicates already in the catalogue, and uses safe
+defaults (read-only where the driver supports it per model).
+
+To inspect consecutive steps of a USB recording (from a file, stdin `-`, or a GitHub issue with
+`--issue N`), showing constant vs changed byte offsets, `u16` LE/BE interpretations for contiguous
+pairs, and candidate sum/XOR checksum offsets:
+
+```sh
+python3 tools/diff_capture.py capture.txt
+python3 tools/diff_capture.py - < capture.txt
+python3 tools/diff_capture.py --issue 123 --json
+```
+
 ## Confirming a device
 
 A device written from public documentation does not wait for a tester: it goes into main and the next release as
