@@ -45,6 +45,7 @@ const github = vi.hoisted(() => ({
   githubSignInWait: vi.fn(),
   githubSignInCancel: vi.fn(),
   githubCreateIssue: vi.fn(),
+  githubCreateComment: vi.fn(),
   githubOpen: vi.fn(),
   githubOpenIssue: vi.fn(),
 }));
@@ -378,6 +379,34 @@ describe("the test wizard", () => {
     const text = document.querySelector("pre.report")?.textContent ?? "";
     expect(text).toContain("interface 0: 0689ff09cca1018507150026ff00");
     expect(text).not.toContain("[id hidden]");
+  });
+
+  it("asks for exact model and official software when an unknown device has a generic USB name", async () => {
+    const generic = {
+      vendor_id: 0x258a, product_id: 0x002f, manufacturer: "Sino Wealth", product: "USB Keyboard", bus: "USB",
+      collections: [{ interface: 0, usage_page: 1, usage: 6 }, { interface: 1, usage_page: 0xff00, usage: 1 }],
+      release: null, usb_interfaces: null, descriptors: [], feature_reports: null,
+    };
+    readings.devicesForReport.mockResolvedValue([generic]);
+    readings.status.mockResolvedValue(status({ peripherals: [] }));
+    render(TestWizard, { props: { status: status({ peripherals: [] }) } });
+    await settle();
+    await fireEvent.click(screen.getByRole("radio", { name: /Sino Wealth USB Keyboard/ }));
+    await click("Next");
+    await settle();
+    // Skip recording step to reach preview.
+    await click("Next");
+    await click("Next");
+    expect(document.body.textContent).toContain("This USB name is generic");
+    await fireEvent.input(screen.getByRole("textbox", { name: "Exact brand and model" }), { target: { value: "Royal Kludge RK61" } });
+    await fireEvent.input(screen.getByRole("textbox", { name: "Official software" }), { target: { value: "RK Gaming" } });
+    await settle();
+    expect(document.body.textContent).toContain("Device request: Royal Kludge RK61");
+    expect(document.body.textContent).toContain("Royal Kludge RK61");
+    expect(document.body.textContent).toContain("Official software: RK Gaming");
+    const report = document.querySelector("pre.report")?.textContent ?? "";
+    expect(report).toContain("Device: Sino Wealth USB Keyboard");
+    expect(report).toContain('"software":"RK Gaming"');
   });
   it("explains how the device is kept safe before the save test, and writes nothing until its button", async () => {
     await toRead();

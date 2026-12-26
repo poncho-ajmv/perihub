@@ -20,6 +20,7 @@ mod soft_macros;
 mod store;
 #[cfg(target_os = "linux")]
 mod system_theme;
+mod test_builds;
 mod tray_support;
 mod tray_text;
 mod unifying_access;
@@ -285,6 +286,7 @@ fn main() {
             app.state::<save_test::SaveTests>().wake(std::time::Duration::ZERO);
 
             app.manage(updates::Available::default());
+            app.manage(test_builds::TestBuilds::new());
             app.manage(usb_record::UsbRecorder::default());
             app.manage(github::Github::new());
             if args.iter().any(|a| a == AFTER_UPDATE_ARG) {
@@ -413,6 +415,10 @@ fn main() {
             commands::corsair_set_lighting,
             commands::corsair_lighting_off,
             commands::corsair_keep_lighting,
+            commands::corsair_set_dpi,
+            commands::corsair_set_polling_rate,
+            commands::corsair_keep_settings,
+            commands::corsair_undo_settings,
             commands::corsair_other_programs,
             commands::profiles_get,
             commands::profiles_set,
@@ -453,6 +459,10 @@ fn main() {
             updates::update_available,
             updates::update_install,
             updates::update_just_installed,
+            test_builds::test_builds_list,
+            test_builds::test_builds_download,
+            test_builds::test_builds_open,
+            test_builds::test_builds_open_release,
             usb_record::usb_record_info,
             usb_record::usb_record_start,
             usb_record::usb_record_stop,
@@ -465,6 +475,7 @@ fn main() {
             github::github_sign_in_cancel,
             github::github_sign_out,
             github::github_create_issue,
+            github::github_create_comment,
             github::github_open,
             github::github_open_issue,
             save_test::save_test_begin,

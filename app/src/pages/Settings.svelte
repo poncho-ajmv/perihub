@@ -12,6 +12,7 @@
   import { checkForUpdate, installUpdate, installNote, installingText, updates } from "../lib/updates.svelte";
   import TestReport from "../components/TestReport.svelte";
   import SupportedDevices from "../components/SupportedDevices.svelte";
+  import TryTestBuildModal from "../components/TryTestBuildModal.svelte";
   import { ACCENTS, CORNERS, THEMES } from "../lib/theme";
   import { prefs, setAccent, setCorners, setLanguage, setTheme } from "../lib/prefs.svelte";
   import { LANGUAGES, type LanguageChoice } from "../lib/i18n/languages";
@@ -27,6 +28,7 @@
   let version = $state("");
   let showCredits = $state(false);
   let showNotes = $state(false);
+  let showTestBuilds = $state(false);
 
   // Autostart can also change outside PeriHub, for example in Task Manager.
   async function refresh() {
@@ -307,6 +309,12 @@
           {settings.updates_supported ? t("settings.page.updatesNote") : t("settings.page.noticeOnly")}
         </p>
       {/if}
+
+      <hr class="sep" />
+
+      <h2>{t("settings.testBuilds.sectionTitle")}</h2>
+      <p class="muted small">{t("settings.testBuilds.sectionNote")}</p>
+      <button type="button" class="self-start" onclick={() => (showTestBuilds = true)}>{t("settings.testBuilds.button")}</button>
     </section>
   </div>
 
@@ -458,6 +466,10 @@
 
 {#if showNotes && currentNotes}
   <WhatsNewDialog notes={currentNotes} onclose={() => (showNotes = false)} />
+{/if}
+
+{#if showTestBuilds}
+  <TryTestBuildModal {status} onclose={() => (showTestBuilds = false)} />
 {/if}
 
 <!-- Loaded when first opened: most people never open the credits. -->

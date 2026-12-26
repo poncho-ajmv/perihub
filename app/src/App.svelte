@@ -744,7 +744,13 @@
         <QmkKeyboards keyboards={status.qmk} onopen={(key) => go("peripheral", peripheralTab(key))} />
       {:else if page === "report"}
         <!-- Until the devices were looked at, "no device found" would be a guess. -->
-        {#if loaded}<DeviceReport alone={!anyDevice} shown={status.qmk.map((k) => k.key)} />{/if}
+        {#if loaded}<DeviceReport
+            alone={!anyDevice}
+            shown={[
+              ...status.qmk.map((k) => k.key),
+              ...status.receivers.filter((r) => r.direct).map((r) => `046d:${hex(r.product_id)}`),
+            ]}
+          />{/if}
       {:else if page === "wizard"}
         {#key wizardStart}<TestWizard {status} start={wizardStart} startAt={wizardStartAt} />{/key}
       {:else if page === "tester"}

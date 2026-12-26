@@ -1,8 +1,9 @@
 # Devices
 
 What PeriHub recognizes, and how far each device is supported. PeriHub only talks to the
-devices listed here, and to the keyboards with QMK firmware described at the end: it never sends
-anything to a device it does not recognize.
+devices listed here, to unlisted Logitech (`046d:*`) HID++ 2.0 mice and keyboards in read-only
+mode (below), and to the keyboards with QMK firmware described at the end: it never sends anything
+to any other device it does not recognize.
 
 **Support levels**
 
@@ -347,6 +348,13 @@ offered, and the connection refuses anything but reads. The test report has ever
   Windows, next to the mouse collection (`0001/0002`); on Linux one hidraw node holds both, with no keyboard typing,
   so the udev rule opens it (`KERNELS=="0005:046D:B02A.*"`). PeriHub reads its name, firmware, features, battery and
   DPI range without changing anything until a test report shows what it answers.
+- **Unlisted Logitech HID++ 2.0 mice and keyboards (dynamic discovery, 👁 read-only):** any other Logitech (`046d:*`)
+  mouse or keyboard on USB (with a `ff00/0001`, `ff00/0002` or `ff43` HID++ collection) or Bluetooth Low Energy
+  (`ff43/0202`) is discovered automatically and read with read-only HID++ 2.0 commands only, without needing its USB or
+  Bluetooth id in the table below. Standard Logitech mice and keyboards without a HID++ collection, headsets, webcams
+  and unknown receivers are ignored. On Linux, PeriHub checks the sysfs report descriptor without opening the device and
+  never opens a node that shares keyboard or keypad typing or whose descriptor cannot be read. Test reports include the
+  real product id, connection, collections, descriptors and HID++ features.
 
 <!-- generated: table logitech-direct -->
 | Device | USB ID | Opened on Linux | Level |
@@ -374,20 +382,34 @@ the wireless ones also through their receiver (Slipstream `1ba6`, `1bdc`, `2b00`
 HARPOON, DARK CORE RGB PRO and IRONCLAW receivers; not yet the Slipstream V2). The SCIMITAR ELITE WIRELESS SE is supported (issue #239); the other newer models remain experimental.
 
 - PeriHub reads the firmware, polling rate and DPI.
+- **Experimental DPI and polling rate on mice**: behind the No warranty box, backed up, verified by
+  read-back and undone after 15 seconds unless kept, and refused while iCUE, OpenRGB, ckb-next or
+  OpenLinkHub runs. DPI is written in the mouse's current mode (never switching to software mode),
+  refusing mice with separate X and Y DPI so axes are never overwritten. Where OpenLinkHub and
+  ckb-next disagree on the DPI property (`KATAR PRO` `1b93`, `M55 RGB PRO` `1b70`, `HARPOON RGB
+  WIRELESS` `1b5e`), DPI stays read-only until real hardware reports confirm which property they
+  use. Polling rate (`0x01`) is USB-cable only (never behind a wireless receiver, and left
+  read-only on the M75 AIR WIRELESS), capped at 1000 Hz except on the four wired 8000 Hz AXON
+  models (M65 RGB ULTRA, M75, SABRE RGB PRO, SABRE PRO CS). The SABRE V2 PRO family uses a
+  non-Bragi protocol and stays read-only for DPI and polling rate. Not tried on real hardware with
+  PeriHub yet.
 - **Experimental lighting**, for the session only: one colour on every LED or key, at your own risk.
   The device goes back to its own settings when you turn it off, when PeriHub quits and as soon as
   anything fails. Nothing is written to its memory.
 - **K70 MAX** (`1b1c:1bc0`): the experimental lighting uses the resource and data format this keyboard has
   (it refused the one the other models use, issues #449 and #450). Not tried on a real one with PeriHub yet.
 - **K70 PRO TKL** (`1b1c:2b14`): the same, for the same reason (issue #508). PeriHub lights the keys and the iCUE
-  button, and leaves the game mode button dark: the longer data that lights it hung a keyboard in another project's test. Not
-  tried on a real one with PeriHub yet.
+  button, and leaves the game mode button dark: the longer data that lights it hung a keyboard in another project's test.
+  In the first test on a real unit (Linux, `test/k70-pro-tkl-508@4843e33`), the colour change and restore worked and the
+  game mode knob stayed dark, **but the volume knob and the two buttons beside it did not respond while software lighting
+  was active**; normal typing and staying lit past one minute are not yet confirmed, so it stays experimental.
 - **K60 RGB PRO TKL** (`1b1c:1bc7`, and the white one `1bed`): 👁 read-only, from the lists of OpenRGB and ckb-next. Its
   lighting stays closed until a tester confirms a keyboard of this generation.
 - With more than one device on the same receiver, PeriHub shows the first one only, for now.
 - Through a receiver PeriHub also reads the battery level.
-- **KATAR PRO WIRELESS** (receiver `1b1c:1b94`): read only, through its own receiver (it has no USB
-  data cable). No lighting until someone tests it.
+- **KATAR PRO WIRELESS** (receiver `1b1c:1b94`): through its own receiver (it has no USB data
+  cable); reads firmware, polling rate, DPI and battery, offers experimental DPI changes, and leaves
+  polling rate and lighting off until someone tests it.
 
 **Mice:**
 <!-- generated: names corsair-mouse -->
@@ -772,7 +794,7 @@ is described in [protocols/razer-mice.md](protocols/razer-mice.md), from facts f
 
 ## Razer keyboards
 
-🧪 Experimental: <!-- generated: count razer-keyboard:experimental -->43<!-- end generated --> Razer keyboards: the BlackWidow V4 Mini HyperSpeed (the one a user asked for), and, from OpenRazer's facts alone, the BlackWidow V3 and V4 families, the Huntsman, the Ornata V3 and the Cynosa V2, and the BlackWidow 2019 and Elite, the Cynosa Chroma, the DeathStalker V2 family and the Ornata Chroma and V2, each on its cable and, where it has one, through its HyperSpeed receiver.
+🧪 Experimental: <!-- generated: count razer-keyboard:experimental -->42<!-- end generated --> Razer keyboards: the BlackWidow V4 Mini HyperSpeed (the one a user asked for), and, from OpenRazer's facts alone, the BlackWidow V3 and V4 families, the Huntsman, the Ornata V3 and the Cynosa V2, and the BlackWidow 2019 and Elite, the Cynosa Chroma, the DeathStalker V2 family and the Ornata Chroma and V2, each on its cable and, where it has one, through its HyperSpeed receiver.
 👁 Read-only: the other <!-- generated: count razer-keyboard:read-only -->25<!-- end generated --> Razer keyboards. Only one keyboard of the list has been read with PeriHub: a BlackWidow V4 X on its cable (Windows, [issues #169](https://github.com/hex-dump/perihub/issues/169) and [#170](https://github.com/hex-dump/perihub/issues/170)), whose firmware (v1.3), backlight brightness, game mode and layout came out as the tester saw them; nothing was changed on it, and nobody has tried to change any of the others. The protocol is the one of the Razer
 mice, from facts found in [OpenRazer](https://github.com/openrazer/openrazer) (GPL-2.0), described in
 [protocols/razer-keyboards.md](protocols/razer-keyboards.md): no code was copied. The list below is written from
@@ -860,7 +882,7 @@ OpenRazer's tables by `tools/openrazer_facts.py`; Razer laptops and keypads (Tar
 | Ornata V3 (Alternate) | `1532:028f` | — | 🧪 Experimental | backlight brightness, game mode, macro light, lighting effects (saved in the keyboard) and one colour, not saved |
 | DeathStalker V2 Pro (Wireless) | `1532:0290` | — | 🧪 Experimental | backlight brightness, game mode, macro light, lighting effects (saved in the keyboard) and one colour, not saved |
 | DeathStalker V2 Pro (Wired) | `1532:0292` | — | 🧪 Experimental | backlight brightness, game mode, macro light, lighting effects (saved in the keyboard) and one colour, not saved |
-| BlackWidow V4 X | `1532:0293` | — | 🧪 Experimental | backlight brightness, game mode, macro light, lighting effects (saved in the keyboard) and one colour, not saved |
+| BlackWidow V4 X | `1532:0293` | — | ✅ Supported | backlight brightness, game mode, macro light, lighting effects (saved in the keyboard) and one colour, not saved |
 | Ornata V3 X | `1532:0294` | — | 🧪 Experimental | backlight brightness, game mode, macro light, lighting effects (saved in the keyboard) and one colour, not saved |
 | DeathStalker V2 | `1532:0295` | — | 🧪 Experimental | backlight brightness, game mode, macro light, lighting effects (saved in the keyboard) and one colour, not saved |
 | DeathStalker V2 Pro TKL (Wireless) | `1532:0296` | — | 🧪 Experimental | backlight brightness, game mode, macro light, lighting effects (saved in the keyboard) and one colour, not saved |

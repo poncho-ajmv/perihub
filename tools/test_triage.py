@@ -518,10 +518,38 @@ class DoesNotConfirm(unittest.TestCase):
         self.none(k55_issue(), devices=supported)
 
     def test_families_the_form_has_no_box_for(self):
-        g600 = ASUS.replace("ASUS ROG Keris", "Logitech G600").replace("0b05:195c", "046d:c24a")
-        self.none(device_issue(g600, "046d:c24a"))
         receiver = ASUS.replace("ASUS ROG Keris (mouse)", "Logitech LIGHTSPEED receiver (mouse)").replace("0b05:195c", "046d:c539")
         self.none(device_issue(receiver, "046d:c539"))
+
+    def test_newly_added_other_brands_families_confirm_when_clean(self):
+        cases = [
+            ("evision", "EVision", "RGB keyboard 320f 505b", "keyboard", "320f:505b", "experimental", "Changes: available (experimental)"),
+            ("mchose", "MCHOSE", "mouse (receiver 100b)", "mouse", "3837:100b", "read_only", "Changes: off (read-only)"),
+            ("sinowealth", "SinoWealth", "wireless mouse 258a 002f", "mouse", "258a:002f", "read_only", "Changes: off (read-only)"),
+            ("sinowealth-keyboard", "SinoWealth", "keyboard 258a 013b", "keyboard", "258a:013b", "read_only", "Changes: off (read-only)"),
+            ("logitech-hidpp10", "Logitech", "G500", "mouse", "046d:c068", "read_only", "Changes: off (read-only)"),
+            ("logitech-pro-kda", "Logitech", "PRO K/DA", "keyboard", "046d:c339", "experimental", "Changes: available (experimental)"),
+            ("g600", "Logitech", "G600", "mouse", "046d:c24a", "experimental", "Changes: available (experimental)"),
+        ]
+        for family, brand, name, kind, uid, level, changes in cases:
+            with self.subTest(family=family):
+                devices = [{"family": family, "brand": brand, "name": name, "kind": kind, "level": level, "usb_ids": [uid]}]
+                report = (
+                    f"PeriHub {LATEST} on windows x86_64\n"
+                    f"Device: {brand} {name} ({kind}), USB ID {uid}, protocol from docs\n"
+                    f"Firmware: 1.0\n"
+                    f"{changes}"
+                )
+                issue = device_issue(report, uid, name=f"{brand} {name}", kind=kind.capitalize(), brand=brand)
+                self.assertEqual(run(issue, devices=devices)["confirm"], {"usb": uid})
+                # Missing checks -> no confirm.
+                self.none(device_issue(report, uid, name=f"{brand} {name}", kind=kind.capitalize(), brand=brand, ticked=()), devices=devices)
+                # "no answer" in report -> no confirm.
+                bad = report + "\nStatus: no answer yet"
+                self.none(device_issue(bad, uid, name=f"{brand} {name}", kind=kind.capitalize(), brand=brand), devices=devices)
+                # Already supported -> no confirm.
+                supported = [{**devices[0], "level": "supported"}]
+                self.none(issue, devices=supported)
 
     def test_a_report_that_is_not_the_apps_or_not_from_a_form(self):
         no_first_line = ASUS.split("\n", 1)[1]
@@ -1404,11 +1432,10 @@ class KeyboardTakenForAMouse(unittest.TestCase):
         result = triage.triage(self.issue(), "0.9.6", DEVICES, upstream=self.seen)
         self.assertIn("ready to add", result["labels"])
         self.assertNotIn("needs captures", result["labels"])
-        self.assertIn("OpenRGB", result["comment"])
-        self.assertIn("documents its protocol", result["comment"])
-        self.assertIn("no USB captures are needed", result["comment"])
+        self.assertIn("SteelSeries Apex keyboards", result["comment"])
+        self.assertIn("Nothing is needed from you for it to be added.", result["comment"])
         self.assertNotIn("no public documentation", result["comment"])
-        # OpenRGB is for lights: it is never added without a person (MECHANICAL stays as it is).
+        # Not an auto-add sibling family: a maintainer adds it (MECHANICAL stays as it is).
         self.assertNotIn("auto_add", result)
 
     def test_the_form_s_keyboard_beats_the_report_s_mouse_for_an_id_the_catalogue_lacks(self):
@@ -2031,9 +2058,14 @@ class WrongAnswersOfTheBot(unittest.TestCase):
         self.assertIn("1038:1610", self.upstream["OpenRGB"])
         result = triage.triage(request(APEX_PRO, 111), "0.9.6", self.without("1038:1610"), upstream=self.upstream)
         self.assertEqual(result["labels"][-1], "ready to add")
-        self.assertIn("OpenRGB", result["comment"])
+        self.assertIn("SteelSeries Apex keyboards", result["comment"])
         for phrase in NOT_IN_THE_LIST:
             self.assertNotIn(phrase, result["comment"])
+        # Without descriptors, OpenRGB alone is still enough.
+        bare = request(answer("USB ID (vendor:product)", "1038:1610"), 111)
+        bare_result = triage.triage(bare, "0.9.6", self.without("1038:1610"), upstream=self.upstream)
+        self.assertEqual(bare_result["labels"][-1], "ready to add")
+        self.assertIn("OpenRGB", bare_result["comment"])
 
     def test_123_the_x68he_on_main_comes_with_the_next_release(self):
         issue = dict(saw_request("2e3c:c365", X68HE_SAW), number=123)
@@ -2496,6 +2528,78 @@ class ConfirmationDiagnosis(unittest.TestCase):
         diag_bad = self.diagnose(issue_bad)
         self.assertIsNone(diag_bad["confirmed"])
         self.assertIn("unclean_block", self.codes(diag_bad))
+
+
+class TriageCommentAndSummary(unittest.TestCase):
+    def issue(self, **over):
+        base = {"number": 77, "state": "open", "labels": [{"name": "device request"}], "body": ""}
+        base.update(over)
+        return base
+
+    def comment(self, body, **over):
+        base = {"id": 12345, "user": {"login": "tester1", "type": "User"}, "body": body}
+        base.update(over)
+        return base
+
+    def test_clean_comment_with_block_confirms_without_public_comment_or_labels(self):
+        block = '<!-- perihub:report {"v":1,"form":"test","usb":"0b05:195c","kind":"mouse","brand":"ASUS","answers":{"name":"yes","dpi":"yes"},"checks":{}} -->'
+        body = f"Here is my test report:\n\n{ASUS}\n\n{block}"
+        res = triage.triage_comment(self.issue(pull_request=None), self.comment(body), LATEST, DEVICES, tested=TESTED)
+        self.assertIsNone(res["comment"])
+        self.assertEqual(res["labels"], [])
+        self.assertEqual(res["confirm"], {"usb": "0b05:195c"})
+        self.assertEqual(res["comment_id"], 12345)
+        self.assertEqual(res["issue"], 77)
+
+    def test_clean_comment_with_legacy_form_text_confirms(self):
+        form_body = test_report_issue(ASUS, "0b05:195c", shows=[triage.SHOWS_OTHER])["body"]
+        res = triage.triage_comment(self.issue(), self.comment(form_body), LATEST, DEVICES, tested=TESTED)
+        self.assertEqual(res["confirm"], {"usb": "0b05:195c"})
+        self.assertEqual(res["comment_id"], 12345)
+        self.assertIsNone(res["comment"])
+        self.assertEqual(res["labels"], [])
+
+    def test_guards_ignore_pr_closed_bots_and_non_test_comments(self):
+        block = '<!-- perihub:report {"v":1,"form":"test","usb":"0b05:195c","answers":{"name":"yes","dpi":"yes"},"checks":{}} -->'
+        body = f"{ASUS}\n\n{block}"
+        for issue, comment in (
+            (self.issue(pull_request={"url": "x"}), self.comment(body)),
+            (self.issue(state="closed"), self.comment(body)),
+            (self.issue(), self.comment(body, user={"login": "github-actions[bot]", "type": "Bot"})),
+            (self.issue(), self.comment(body, user={"login": "helper[bot]", "type": "User"})),
+            (self.issue(), self.comment("Thanks, I will test tomorrow.")),
+            (self.issue(), self.comment(f"{ASUS}\n" + '<!-- perihub:report {"v":1,"form":"request","usb":"0b05:195c","answers":{},"checks":{}} -->')),
+            (self.issue(), self.comment("PeriHub 0.9.0 on linux x86_64\nDevice: Foo\nUSB ID: 0b05:195c (USB)")),
+        ):
+            res = triage.triage_comment(issue, comment, LATEST, DEVICES, tested=TESTED)
+            self.assertNotIn("confirm", res)
+            self.assertIsNone(res["comment"])
+            self.assertEqual(res["labels"], [])
+
+    def test_clean_comment_with_user_note_section_still_confirms(self):
+        form_body = test_report_issue(ASUS, "0b05:195c", shows=[triage.SHOWS_OTHER])["body"]
+        block = '<!-- perihub:report {"v":1,"form":"test","usb":"0b05:195c","kind":"mouse","brand":"ASUS","answers":{"name":"yes","dpi":"yes"},"checks":{}} -->'
+        body = f"{form_body}\n\n### Comment\n\nTested on USB cable, no error or problem seen.\n\n{block}"
+        res = triage.triage_comment(self.issue(), self.comment(body), LATEST, DEVICES, tested=TESTED)
+        self.assertEqual(res["confirm"], {"usb": "0b05:195c"})
+        self.assertEqual(res["comment_id"], 12345)
+        self.assertIsNone(res["comment"])
+        self.assertEqual(res["labels"], [])
+
+    def test_unclean_comment_returns_diagnosis_and_sanitized_summary_markdown(self):
+        body = f"{ASUS_PROBLEM}"
+        res = triage.triage_comment(self.issue(), self.comment(body), LATEST, DEVICES, tested=TESTED)
+        self.assertNotIn("confirm", res)
+        self.assertIsNone(res["comment"])
+        self.assertTrue(res.get("diagnosis"))
+        md = triage.summary_markdown(res)
+        self.assertIn("### Auto-confirmation diagnosis", md)
+        self.assertIn("trouble_in_report", md)
+        self.assertEqual(triage.summary_markdown({"confirm": {"usb": "0b05:195c"}, "diagnosis": [{"code": "x", "message": "y"}]}), "")
+        injected = triage.summary_markdown({"diagnosis": [{"code": "c", "message": "<script>`bad`\nline"}]})
+        self.assertNotIn("<script>", injected)
+        self.assertNotIn("`bad`", injected)
+        self.assertIn("&lt;script&gt;'bad' line", injected)
 
 
 if __name__ == "__main__":
