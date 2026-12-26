@@ -256,7 +256,7 @@ unplugging and switching back to the LIGHTSPEED receiver. Profile format 5 in 25
 Written with the USB cable only, in 255-byte sectors only, with the safeguards of an untested format; read-only through a receiver.
 It has the layout of format 5, with a Y axis for the DPI levels and a polling rate for each connection in bytes that
 format 5 leaves blank. Both are blank in the factory profiles too, so only a saved profile shows them. A tester saved DPI
-levels, the polling rate, buttons, a G-Shift layer and macros to a G502 X PLUS with PeriHub
+levels, the polling rate, buttons, a G-Shift layer, macros and the lighting to a G502 X PLUS with PeriHub
 ([below](#saved-with-perihub-issue-490)).
 
 ### What was observed
@@ -386,6 +386,20 @@ both LED blocks (208, 219), the same effect at half brightness in both alternate
 - Solaar calls `0x0F` and `0x10` "signature 1" and "signature 2". Which of the two LED blocks the mouse shows is not
   known from this: libratbag takes the second (its `G502X_PLUS` quirk).
 
+The owner then saved the lighting with PeriHub and the cable (test build `4386f16` on Windows). PeriHub backs up all 16
+sectors before each save, so the backups hold what every save before them left in the mouse:
+
+- **All seven effects work**: the strip at the back showed each one. After Off, Color cycle at 5 seconds and 100 %, Color
+  wave, Pulsar Point and Neutron Null, bytes 208 to 252 are the same as after Logitech's tool. After Fixed (`FF 52 00`)
+  and Breathing (`00 00 FF`, 5 seconds, 100 %) only the colour differs. Nothing else changed but the CRC.
+- **Other periods and brightnesses work.** Breathing at 2 seconds and 30 % (`0A 00 00 FF 07 D0 00 1E`, and `0A 00 00 7F 07
+  D0 00 0F` in the alternate blocks) was faster and dimmer, and Color cycle at 15 seconds and 30 % (`03 00 00 00 00 00 3A
+  98 1E`, and `0F` for the brightness in the alternate blocks) slower and dimmer.
+- **The idle lighting follows**: with the fixed orange and `7F 29 00` in the alternate blocks, the strip dimmed when the
+  mouse was left alone on its receiver, and was bright again when it was moved.
+- A save of DPI level 5 alone left the lighting bytes as they were. An Off that was not kept was undone after 15 seconds,
+  and a backup restored afterwards: both times all 16 sectors were as before.
+
 ### What the sources say
 
 - **libratbag** refuses format 10 (it takes 1 to 5) and says nothing about it.
@@ -397,7 +411,7 @@ both LED blocks (208, 219), the same effect at half brightness in both alternate
 
 ### What was not observed
 
-Lighting changed with PeriHub, a period, a brightness or a direction other than those in the table above, a macro that goes
+Periods and brightnesses of the lighting other than those above, a wave with other values than Logitech's, a macro that goes
 on in a second sector, a save through the receiver, any save to a G502 X Wireless or another model, the order of the
 G502 X Wireless's slots, a profile list written by PeriHub, 256-byte sectors, and a profile with fewer than five DPI
 levels (so what goes in the Y axis of a level that is not used). Byte 0 is 1 in the profiles the factory and Onboard
@@ -405,11 +419,11 @@ Memory Manager wrote, which fits the milliseconds of the other formats, and noth
 
 ### What PeriHub does with it
 
-- **The confirmation of issue #490 changes what is said, not what is allowed.** The format is in `confirmed::MEMORY`, but
-  `support` in `mouse.rs` does not count it as tested, since the reports cover one model with its cable, and not its
-  lighting: a tested format would also open saves through the receiver, the profile list, and every model, without
-  the undo. The models of `confirmed::FORMAT_10_CABLE` (the G502 X PLUS) are called confirmed with the cable; the No warranty
-  box, the read-back and the undo stay.
+- **The confirmation of issue #490 changes what is said, not what is allowed.** The format is in `confirmed::MEMORY`,
+  but `support` in `mouse.rs` does not count it as tested, since the reports cover one model with its cable: a tested
+  format would also open saves through the receiver, the profile list, and every model, without the undo. The models of
+  `confirmed::FORMAT_10_CABLE` (the G502 X PLUS) are called confirmed with the cable; the No warranty box, the read-back
+  and the undo stay.
 - The format decides, not the model: any other mouse that reports format 10 in 255-byte sectors is experimental with its
   cable. That includes the G502 X Wireless, which was tested as a whole with format 3 (`support` in `mouse.rs`): it
   gets the undo and the lighting block check too, and is not taken back from software control by itself. Format 10 in
