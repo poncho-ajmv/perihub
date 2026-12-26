@@ -5,9 +5,9 @@
   import { appList, saveAppList } from "../lib/appList.svelte";
   import { copyText } from "../lib/clipboard";
   import { trapFocus } from "../lib/focusTrap";
-  import { hzOf } from "../lib/reportWizard";
-  import { api, debounce, errorText, type AppKind, type AppProfiles, type AppRule, type DeviceStatus, type InstalledGame, type ProfilesInfo, type MouseProfile } from "../lib/api";
-  import { t } from "../lib/i18n/index.svelte";
+  import { iconPicture } from "../lib/iconPicture";
+  import { api, debounce, errorText, type AppKind, type AppProfiles, type AppRule, type DeviceStatus, type IconChange, type InstalledGame, type MouseProfile, type MouseState, type ProfilesInfo } from "../lib/api";
+  import { currentLanguage, t } from "../lib/i18n/index.svelte";
   import { logitechMouseKey, profileName } from "../lib/profileNames.svelte";
 
   interface Props {
@@ -39,6 +39,12 @@
   let search = $state("");
   /** What the dialog is about: a rule, an app without one, or the desktop. Nothing while it is closed. */
   let picked = $state<{ rule: number } | { id: string } | "desktop" | null>(null);
+  /** The mouse has no profile left for the app in the dialog: which one to take over is asked. */
+  let full = $state(false);
+  /** The programs open now, while another program is being chosen. */
+  let openNow = $state<InstalledGame[] | null>(null);
+  /** What changing the icon did on the Windows desktop. */
+  let iconChange = $state<IconChange | null>(null);
   /** The programs used lately, as Windows knows them. */
   let seen = $state<InstalledGame[]>([]);
 
@@ -66,6 +72,7 @@
   }, 400);
 
   function changed() {
+    if (profiles.pinned && !pinnedRule) profiles.pinned = null;
     save($state.snapshot(profiles));
   }
 
@@ -135,6 +142,8 @@
     load();
     const unlisten = api.onFocus((app) => {
       focused = app;
+      // Back from a game: whether its profile was used shows at once.
+      if (app && isSelf(app)) api.profiles().then((i) => info && (info.activated = i.activated), () => {});
       if (info && app && !isSelf(app)) info.recent = [app, ...info.recent.filter((a) => a !== app)].slice(0, 12);
     });
     return () => {
@@ -151,18 +160,13 @@
    * changes the mouse (issue #43). */
   const mouseControllable = $derived(!!mouse && mouse.verified);
   const mouseProfiles = $derived(mouseControllable ? mouse!.onboard.profile_count : 0);
-  const profileEnabled = (n: number) => mouse?.enabled_profiles?.[n - 1] ?? true;
-  /** What each profile of the mouse has in it, to tell them apart. */
+  const profileEnabled = (n: number) => slots.find((p) => p.number === n)?.enabled ?? mouse?.enabled_profiles?.[n - 1] ?? true;
   let slots = $state<MouseProfile[]>([]);
+  let active = $state<number | null>(null);
+  const read = (m: MouseState) => { slots = m.profiles; active = m.active_profile; };
   $effect(() => {
-    if (mouseKey && mouseProfiles) api.mouseState().then((m) => (slots = m.profiles), () => (slots = []));
+    if (mouseKey && mouseProfiles) api.mouseState().then(read, () => (slots = []));
   });
-  function slotDetail(n: number) {
-    const s = slots.find((p) => p.number === n)?.settings;
-    if (!s) return "";
-    const hz = hzOf(s);
-    return [`${s.dpi_levels.filter(Boolean).join(", ")} DPI`, hz && `${hz} Hz`].filter(Boolean).join(", ");
-  }
   const usesDisabledProfile = $derived(
     mouseControllable && [profiles.other_mouse_profile, ...profiles.rules.map((r) => r.mouse_profile)].some((n) => n && !profileEnabled(n)),
   );
@@ -175,6 +179,8 @@
     const found = (apps ?? []).filter((a) => same(a.app, app));
     return found.length === 1 ? found[0] : undefined;
   }
+  /** The rule whose profile stays on. */
+  const pinnedRule = $derived(profiles.rules.find((r) => !!profiles.pinned && same(r.app, profiles.pinned) && !!r.mouse_profile));
   const nameOf = (rule: AppRule) => rule.name || installed(rule.app)?.name || rule.app || t("settings.appProfiles.appOrGame");
   const kindOf = (rule: AppRule): AppKind => rule.kind ?? installed(rule.app)?.kind ?? "other";
 
@@ -205,6 +211,23 @@
   const title = $derived(rule ? nameOf(rule) : (app?.name ?? t("settings.appProfiles.outside")));
   const slot = $derived(rule ? rule.mouse_profile : app ? null : profiles.other_mouse_profile);
 
+  /** The other apps on the profile of this one. */
+  const sharing = $derived(rule?.mouse_profile ? profiles.rules.filter((r) => r !== rule && r.mouse_profile === rule.mouse_profile) : []);
+  /** The profile of the mouse outside these apps. Not known: its first one, which is the one mice start on. */
+  const desktopSlot = $derived(profiles.other_mouse_profile ?? active ?? 1);
+  const usedAt = $derived(rule && info?.activated?.[rule.app.trim().toLowerCase()]);
+
+  // What was asked in the dialog is over once it is about something else.
+  const about = $derived(rule?.app ?? app?.id ?? picked);
+  $effect(() => {
+    void about;
+    full = false;
+    openNow = null;
+  });
+  $effect(() => {
+    if (!picked) iconChange = null;
+  });
+
   function hide(a: InstalledGame, hidden: boolean) {
     if (hidden) appList.hidden[a.app.toLowerCase()] = true;
     else delete appList.hidden[a.app.toLowerCase()];
@@ -231,21 +254,107 @@
   }
 
   function setMouse(n: number | null) {
-    if (app) ruleFor(app.app, app).mouse_profile = n;
-    else if (!rule) profiles.other_mouse_profile = n;
+    full = false;
+    if (app) {
+      if (n === null) return;
+      ruleFor(app.app, app).mouse_profile = n;
+    } else if (!rule) profiles.other_mouse_profile = n;
+    else if (n !== null) rule.mouse_profile = n;
     else {
-      rule.mouse_profile = n;
-      const back = installed(rule.app);
-      // An app of the list with nothing left to do goes back to the list, as the user named it.
-      if (n === null && !rule.lighting && back) {
-        const { name, kind } = rule;
-        profiles.rules.splice(profiles.rules.indexOf(rule), 1);
-        picked = { id: back.id };
-        if (name) edit(back, { name });
-        if (kind) setKind(kind);
-      }
+      const back = letGo(rule);
+      if (back) picked = { id: back.id };
     }
     changed();
+  }
+
+  /** Takes the mouse profile from a rule. An app of the list with nothing left to do goes back to it, as the user
+   * named it, and is returned. */
+  function letGo(r: AppRule) {
+    r.mouse_profile = null;
+    const back = installed(r.app);
+    if (r.lighting || !back) return;
+    const { name, kind } = r;
+    profiles.rules.splice(profiles.rules.indexOf(r), 1);
+    if (name) edit(back, { name });
+    if (kind) {
+      appList.kinds[r.app.trim().toLowerCase()] = kind;
+      saveAppList();
+    }
+    return back;
+  }
+
+  /** Changes the rules of other apps: the one in the dialog may be at another place afterwards. */
+  function changeOthers(act: () => void) {
+    const mine = rule;
+    act();
+    if (mine) picked = { rule: profiles.rules.indexOf(mine) };
+    changed();
+  }
+
+  /** A profile no other app has: the one the user named after this app first, one turned on before one that is off. */
+  function own() {
+    const taken = [desktopSlot, ...profiles.rules.map((r) => r.mouse_profile)];
+    const left = Array.from({ length: mouseProfiles }, (_, i) => i + 1).filter((n) => !taken.includes(n));
+    const named = suggested(title, rule ? kindOf(rule) : app!.kind);
+    const n = left.find((n) => n === named) ?? left.find(profileEnabled) ?? left[0];
+    if (n) setMouse(n);
+    else full = true;
+  }
+
+  /** Gives the profile of these apps to the one in the dialog. */
+  function takeOver(n: number) {
+    const before = profiles.rules.filter((r) => r.mouse_profile === n);
+    setMouse(n);
+    changeOthers(() => before.forEach(letGo));
+  }
+
+  function share(id: string) {
+    const other = free.find((a) => a.id === id);
+    if (other && rule) changeOthers(() => profiles.rules.push({ ...keep(other), lighting: null, mouse_profile: rule.mouse_profile }));
+  }
+
+  function pin(on: boolean) {
+    profiles.pinned = on && rule ? rule.app : null;
+    changed();
+  }
+
+  /** To the page of the mouse, which reads the rules: they are saved first. */
+  async function configure(n: number) {
+    try {
+      save.cancel();
+      await api.setProfiles($state.snapshot(profiles));
+      close();
+      onslot?.(n);
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function turnOn(n: number) {
+    try {
+      read(await api.setProfileEnabled(n, true));
+      error = null;
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function setIcon(picture: Blob | null) {
+    const program = rule?.app ?? app?.app;
+    if (!program) return;
+    const names = [title, ...(found ?? []).filter((a) => (app ? idOf(a) === app.id : same(a.app, program))).map((a) => a.name)];
+    try {
+      const change = await api.setAppIcon(program, (rule ? rule.path : app?.exe) ?? null, names, picture && (await iconPicture(picture)));
+      const icon = (await api.appIcons([program]))[program];
+      if (icon) icons[program] = icon;
+      else delete icons[program];
+      const key = program.trim().toLowerCase();
+      if (info) info.custom_icons = [...(info.custom_icons ?? []).filter((a) => a !== key), ...(picture ? [key] : [])];
+      iconChange = change;
+      error = null;
+    } catch (e) {
+      error = errorText(e);
+    }
   }
 
   function edit(a: Listed, change: (typeof appList.edits)[string]) {
@@ -263,12 +372,15 @@
   /** Another program, typed: its file is not known. */
   function setProgram(program: string) {
     if (app && program.trim()) edit(app, { app: program, exe: null, folder: null });
-    if (rule) {
-      rule.app = program;
-      rule.path = rule.folder = undefined;
-      changed();
-    }
+    if (rule) replace(rule, { app: program, path: undefined, folder: undefined });
     loadIcons([program]);
+  }
+
+  /** Another program for a rule; what stays on follows it. */
+  function replace(r: AppRule, change: Pick<AppRule, "app" | "path" | "folder">) {
+    if (r === pinnedRule) profiles.pinned = change.app;
+    Object.assign(r, change);
+    changed();
   }
 
   function setLighting(preset: string | null) {
@@ -310,28 +422,33 @@
     try {
       const chosen = await api.chooseApp(adding ? null : (rule?.path ?? app?.exe));
       if (!chosen) return;
-      if (adding) return await add(chosen.app, chosen);
-      const { app: program, exe, folder } = chosen;
-      if (app) edit(app, { app: program, exe, folder });
-      else if (rule) {
-        Object.assign(rule, { app: program, path: exe ?? undefined, folder: folder ?? undefined });
-        changed();
-      }
-      loadIcons([program]);
+      if (adding) await add(chosen.app, chosen);
+      else useProgram(chosen);
     } catch (e) {
       error = errorText(e);
     }
   }
 
-  function openFolder(file: string) {
-    api.openProgramFolder(file).catch((e) => (error = errorText(e)));
+  function useProgram({ app: program, exe, folder }: InstalledGame) {
+    if (app) edit(app, { app: program, exe, folder });
+    else if (rule) replace(rule, { app: program, path: exe ?? undefined, folder: folder ?? undefined });
+    openNow = null;
+    loadIcons([program]);
+  }
+
+  function showOpen() {
+    if (openNow) openNow = null;
+    else api.openApps().then((all) => {
+      openNow = all.filter((a) => !isSelf(a.app));
+      loadIcons(openNow.map((a) => a.app));
+    }, () => (openNow = []));
   }
 
   const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
   /** The mouse profile the user named after this game. */
-  function suggested(a: InstalledGame) {
-    if (a.kind !== "game" || !mouseKey) return undefined;
-    const game = letters(a.name);
+  function suggested(title: string, kind: AppKind) {
+    if (kind !== "game" || !mouseKey) return undefined;
+    const game = letters(title);
     return Array.from({ length: mouseProfiles }, (_, i) => i + 1).find((n) => {
       const name = letters(profileName(mouseKey, n));
       return profileEnabled(n) && name.length > 3 && game.length > 3 && (game.includes(name) || name.includes(game));
@@ -418,7 +535,7 @@
               </li>
               {#each profiles.rules as r, i (i)}
                 {@const name = nameOf(r)}
-                {@render tile(r.app, name, () => (picked = { rule: i }), r.mouse_profile ? profileLabel(r.mouse_profile) : (r.lighting ?? t("settings.appProfiles.dontChange")),
+                {@render tile(r.app, name, () => (picked = { rule: i }), r === pinnedRule ? t("settings.appProfiles.pinned") : r.mouse_profile ? profileLabel(r.mouse_profile) : (r.lighting ?? t("settings.appProfiles.dontChange")),
                   `${t("settings.appProfiles.removeRule")}: ${name}`, () => removeRule(i))}
               {/each}
             </ul>
@@ -500,38 +617,26 @@
         <!-- Everything is kept as it is changed, so a click outside only closes. -->
         <div class="backdrop" role="presentation" onpointerdown={(e) => { if (e.target === e.currentTarget) close(); }}>
           <div class="dialog" class:one={!open} role="dialog" aria-modal="true" aria-label={t("settings.appProfiles.edit", { name: title })} use:trapFocus>
-            <header>
-              {#if open}{@render picture(open.app, title)}{:else}<span class="icon none"><Icon name="mouse" size={28} /></span>{/if}
-              <div>
-                <h2>{title}</h2>
-                {#if !open}<p class="muted small">{t("settings.appProfiles.outsideNote")}</p>{:else}<p class="muted small">{KINDS[rule ? kindOf(rule) : app!.kind]}</p>{/if}
-              </div>
-              <button class="ghost" aria-label={t("dialogs.close")} title={t("dialogs.close")} onclick={close}><Icon name="close" /></button>
-            </header>
-
+            <button class="ghost x" aria-label={t("dialogs.close")} title={t("dialogs.close")} onclick={close}><Icon name="close" /></button>
             <div class="body">
-              {#if mouseProfiles}
-                {@const n = app && suggested(app)}
-                <fieldset>
-                  <legend>{open ? t("settings.appProfiles.whileUsed") : t("settings.appProfiles.colMouse")}</legend>
-                  {#if n}<button class="suggest" onclick={() => setMouse(n)}>{t("settings.appProfiles.use", { profile: profileLabel(n) })}</button>{/if}
-                  {#each [null, ...Array.from({ length: mouseProfiles }, (_, i) => i + 1)] as p (p)}
-                    {@const desktop = !p && !!open && (!rule || (!rule.lighting && !!installed(rule.app)))}
-                    {@const label = p ? profileLabel(p) : desktop ? t("settings.appProfiles.sameAsDesktop") : open ? t("settings.appProfiles.dontChange") : t("settings.appProfiles.goBack")}
-                    {@const detail = p ? slotDetail(p) : desktop && profiles.other_mouse_profile ? profileLabel(profiles.other_mouse_profile) : ""}
-                    <label class:on={(slot ?? null) === p}>
-                      <input type="radio" name="mouse-profile" aria-label={label} title={detail} checked={(slot ?? null) === p} disabled={p !== null && !profileEnabled(p)} onchange={() => setMouse(p)} />
-                      <span>{label}{#if detail}<small>{detail}</small>{/if}</span>
-                    </label>
-                  {/each}
-                  {#if slot && onslot && profileEnabled(slot)}
-                    <button class="link" onclick={() => { const n = slot; close(); onslot(n); }}><Icon name="edit" />{t("settings.appProfiles.editSlot", { profile: profileLabel(slot) })}</button>
-                  {/if}
-                </fieldset>
-              {/if}
-
               {#if open}
-                <div class="fields">
+                <div class="who">
+                  {@render picture(open.app, title)}
+                  <div class="change">
+                    <label class="pick">{t("settings.appProfiles.icon")}
+                      <input type="file" accept="image/png,image/jpeg,image/webp,.ico" onchange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (file) setIcon(file); }} />
+                    </label>
+                    {#if info.custom_icons?.includes(open.app.trim().toLowerCase())}
+                      <button class="ghost" onclick={() => setIcon(null)}>{t("settings.appProfiles.iconBack")}</button>
+                    {/if}
+                  </div>
+                  {#if windows && iconChange}
+                    <p class="small" role="status">
+                      {iconChange.refused.length
+                        ? t("settings.appProfiles.iconRefused", { names: iconChange.refused.join(", ") })
+                        : iconChange.shortcuts.length ? t("settings.appProfiles.iconDesktop") : t("settings.appProfiles.iconNone")}
+                    </p>
+                  {/if}
                   <label class="field">{t("settings.appProfiles.name")}
                     <input value={rule ? nameOf(rule) : app!.name} oninput={(e) => setName(value(e))} />
                   </label>
@@ -540,34 +645,114 @@
                       {#each ORDER as k (k)}<option value={k}>{KINDS[k]}</option>{/each}
                     </select>
                   </label>
-                  {#if windows && file}
-                    <div class="field" role="group" aria-label={t("settings.appProfiles.program")}>{t("settings.appProfiles.program")}
-                      <div class="where">
-                        <b>{open.app}</b>
-                        <span class="small">{file.replace(/^\\\\\?\\/, "")}</span>
-                        <div class="row wrap">
-                          <button onclick={() => choose(false)}>{t("settings.appProfiles.change")}</button>
-                          <button class="ghost" onclick={() => openFolder(file)}>{t("settings.appProfiles.openFolder")}</button>
-                        </div>
-                      </div>
-                    </div>
-                  {:else}
-                  <div class="program">
-                    <label class="field">{t("settings.appProfiles.program")}
-                      <input list="recent-apps" placeholder={windows ? "game.exe" : t("settings.appProfiles.windowClass2")} value={open.app} onchange={(e) => setProgram(value(e))} />
+                </div>
+              {/if}
+
+              <div class="what">
+                {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+                {#if !open}
+                  <h2>{title}</h2>
+                  <p class="muted small">{t("settings.appProfiles.outsideNote")}</p>
+                  {#if mouseProfiles}
+                    <label class="field">{t("settings.appProfiles.colMouse")}
+                      <select value={String(slot ?? "")} onchange={(e) => setMouse(Number(value(e)) || null)}>
+                        <option value="">{t("settings.appProfiles.goBack")}</option>
+                        {#each { length: mouseProfiles }, i (i)}<option value={String(i + 1)} disabled={!profileEnabled(i + 1)}>{profileLabel(i + 1)}</option>{/each}
+                      </select>
                     </label>
-                    {#if windows}<button onclick={() => choose(false)}>{t("settings.appProfiles.change")}</button>{/if}
+                    {#if onslot}<button class="primary wide" onclick={() => configure(desktopSlot)}>{t("settings.appProfiles.configure")}</button>{/if}
+                  {/if}
+                {:else if mouseProfiles}
+                  {@const mine = !!slot || full}
+                  <h2>{t("settings.appProfiles.colMouse")}</h2>
+                  <div class="two" role="radiogroup" aria-label={t("settings.appProfiles.colMouse")}>
+                    <label class:on={!mine}>
+                      <input type="radio" name="mouse-profile" checked={!mine} onchange={() => setMouse(null)} />
+                      {!rule || (!rule.lighting && installed(rule.app)) ? t("settings.appProfiles.sameAsDesktop") : t("settings.appProfiles.dontChange")}
+                    </label>
+                    <label class:on={mine}>
+                      <input type="radio" name="mouse-profile" checked={mine} onchange={own} />{t("settings.appProfiles.own")}
+                    </label>
+                  </div>
+
+                  {#if full}
+                    <div class="menu" role="group" aria-labelledby="full-title">
+                      <span id="full-title" class="small">{t("settings.appProfiles.full")}</span>
+                      {#each profiles.rules.filter((r) => r !== rule && r.mouse_profile) as r (r.app)}
+                        <button onclick={() => takeOver(r.mouse_profile!)}>{@render picture(r.app, nameOf(r))}{nameOf(r)}</button>
+                      {/each}
+                    </div>
+                  {:else if slot}
+                    {#if onslot}<button class="primary wide" onclick={() => configure(slot!)}>{t("settings.appProfiles.configure")}</button>{/if}
+                    {#if !profileEnabled(slot)}
+                      <div class="notice warn ask"><span>{t("settings.appProfiles.slotOff")}</span><button onclick={() => turnOn(slot!)}>{t("settings.appProfiles.turnOn")}</button></div>
+                    {:else if pinnedRule && pinnedRule !== rule}
+                      <div class="notice warn ask"><span>{t("settings.appProfiles.otherPinned", { name: nameOf(pinnedRule) })}</span><button onclick={() => pin(false)}>{t("settings.appProfiles.unpin")}</button></div>
+                    {:else if !profiles.enabled && !pinnedRule}
+                      <div class="notice warn ask"><span>{t("settings.appProfiles.autoOff")}</span><button onclick={() => { profiles.enabled = true; changed(); }}>{t("settings.appProfiles.turnOn")}</button></div>
+                    {/if}
+
+                    <div class="line">
+                      <div>
+                        <b id="also">{t("settings.appProfiles.alsoIn")}</b>
+                        {#if sharing.length}
+                          <div class="chips">
+                            {#each sharing as r (r.app)}
+                              <span>{@render picture(r.app, nameOf(r))}{nameOf(r)}<button class="ghost" aria-label={t("settings.appProfiles.stop", { name: nameOf(r) })} title={t("settings.appProfiles.stop", { name: nameOf(r) })} onclick={() => changeOthers(() => letGo(r))}><Icon name="close" size={12} /></button></span>
+                            {/each}
+                          </div>
+                        {/if}
+                      </div>
+                      <select aria-labelledby="also" value="" onchange={(e) => { share(value(e)); e.currentTarget.value = ""; }}>
+                        <option value="" disabled>{t("settings.appProfiles.addOne")}</option>
+                        {#each ORDER.filter((k) => free.some((a) => a.kind === k)) as k (k)}
+                          <optgroup label={KINDS[k]}>{#each free.filter((a) => a.kind === k) as a (a.id)}<option value={a.id}>{a.name}</option>{/each}</optgroup>
+                        {/each}
+                      </select>
+                    </div>
+                    <label class="line">
+                      <div><b>{t("settings.appProfiles.pin")}</b><span class="small muted">{t("settings.appProfiles.pinNote")}</span></div>
+                      <input type="checkbox" class="switch big" aria-label={t("settings.appProfiles.pin")} checked={rule === pinnedRule} onchange={(e) => pin(e.currentTarget.checked)} />
+                    </label>
+                  {/if}
+                {/if}
+
+                {#if open}
+                  {#if windows}
+                    <div class="line" role="group" aria-label={t("settings.appProfiles.program")}>
+                      <div>
+                        <b>{t("settings.appProfiles.program")}</b>
+                        <span class="small muted" title={file?.replace(/^\\\\\?\\/, "")}>{open.app}</span>
+                        {#if slot}
+                          <span class="small" class:good={usedAt} class:muted={!usedAt}>
+                            {usedAt ? t("settings.appProfiles.used", { time: new Date(usedAt).toLocaleTimeString(currentLanguage(), { hour: "2-digit", minute: "2-digit" }) }) : t("settings.appProfiles.unused")}
+                          </span>
+                        {/if}
+                        {#if found && installed(open.app)?.certain === false && !(app && appList.edits[app.id]?.app)}
+                          <span class="small muted">{t("settings.appProfiles.biggest")}</span>
+                        {/if}
+                      </div>
+                      <button aria-expanded={!!openNow} onclick={showOpen}>{t("settings.appProfiles.change")}</button>
+                    </div>
+                    {#if openNow}
+                      <div class="menu" role="group" aria-labelledby="open-title">
+                        {#if openNow.length}<span id="open-title" class="small muted">{t("settings.appProfiles.openNow")}</span>{/if}
+                        {#each openNow as a (a.exe ?? a.app)}
+                          <button title={a.exe} onclick={() => useProgram(a)}>{@render picture(a.app, a.name)}{a.app}</button>
+                        {/each}
+                        <button onclick={() => choose(false)}>{t("settings.appProfiles.browse")}</button>
+                      </div>
+                    {/if}
+                  {:else}
+                    <label class="field">{t("settings.appProfiles.program")}
+                      <input list="recent-apps" placeholder={t("settings.appProfiles.windowClass2")} value={open.app} onchange={(e) => setProgram(value(e))} />
+                    </label>
                     <datalist id="recent-apps">
                       {#each recentApps as recent (recent)}<option value={recent}></option>{/each}
                     </datalist>
-                  </div>
-                  {/if}
-                  {#if !windows}
                     <p class="muted small">{t("settings.appProfiles.focus.a")}<code>{focused ?? t("settings.appProfiles.none")}</code> {t("settings.appProfiles.windowClass")}</p>
+                    {#if installed(open.app)?.note}<p class="muted small">{installed(open.app)?.note}</p>{/if}
                   {/if}
-                  {#if windows && found && installed(open.app)?.certain === false && !(app && appList.edits[app.id]?.app)}
-                    <p class="muted small">{t("settings.appProfiles.biggest")}</p>
-                  {:else if !windows && installed(open.app)?.note}<p class="muted small">{installed(open.app)?.note}</p>{/if}
                   {#if status.uses?.keyboard !== false && (info.presets.length || rule?.lighting)}
                     <label class="field">{t("settings.appProfiles.colLighting")}
                       <select value={rule?.lighting ?? ""} onchange={(e) => setLighting(value(e) || null)}>
@@ -576,8 +761,8 @@
                       </select>
                     </label>
                   {/if}
-                </div>
-              {/if}
+                {/if}
+              </div>
             </div>
 
             <footer>
@@ -588,7 +773,7 @@
                 {@const a = app}
                 <button class="ghost" onclick={() => hide(a, true)}>{t("settings.appProfiles.hide", { name: a.name })}</button>
               {/if}
-              <button class="primary" data-autofocus onclick={close}>{t("settings.appProfiles.done")}</button>
+              <button class="done" data-autofocus onclick={close}>{t("settings.appProfiles.done")}</button>
             </footer>
           </div>
         </div>
@@ -655,34 +840,49 @@
 
   .backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: var(--scrim); backdrop-filter: blur(3px); }
   .dialog { display: flex; flex-direction: column; width: min(860px, 100%); max-height: 100%; min-height: 0; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-modal); }
+  .dialog { position: relative; }
   .dialog.one { width: min(480px, 100%); }
-  header:not(.page-head) { display: flex; align-items: center; gap: 18px; padding: 24px 24px 20px; }
-  header > div { flex: 1; min-width: 0; }
-  header .icon { width: 84px; height: 84px; font-size: 28px; }
-  header > button { align-self: flex-start; }
-  .dialog h2 { font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; }
+  .dialog h2 { padding-right: 40px; font-size: 20px; line-height: 1.2; }
   .dialog p { margin: 0; }
-  .body { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; min-height: 0; padding: 4px 24px 24px; overflow-y: auto; }
-  .fields { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-  .where { display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
-  .where b { color: var(--text); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-  .where span { overflow-wrap: anywhere; user-select: text; }
-  .where .row { margin-top: 8px; gap: 8px; }
-  .program { display: flex; align-items: flex-end; gap: 10px; }
-  .program .field { flex: 1; min-width: 0; }
+  .x { position: absolute; top: 18px; right: 18px; z-index: 1; padding: 8px; }
+  .body { display: flex; min-height: 0; overflow-y: auto; }
+  .who { display: flex; flex: 0 0 260px; flex-direction: column; gap: 16px; padding: 28px 24px; border-right: 1px solid var(--line); }
+  .who > .icon { width: 128px; height: 128px; align-self: center; object-fit: contain; font-size: 44px; }
+  .who p { text-align: center; }
+  .change { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .pick { position: relative; padding: 9px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font-size: 13px; font-weight: 500; }
+  .pick:hover { background: var(--panel-2); }
+  .pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .pick input { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 0; cursor: pointer; }
+  .what { display: flex; flex: 1; flex-direction: column; gap: 14px; min-width: 0; padding: 28px; }
+  :is(.who, .what) > * { flex: none; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .two label { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; }
+  .two label:hover { background: var(--panel-2); }
+  .two label.on { border-color: var(--accent); background: var(--selection); }
+  .two label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .two input { flex: none; accent-color: var(--accent); }
+  .wide { width: 100%; min-height: 46px; }
+  .ask { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .ask button { flex: none; }
+  .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .line > div:first-child { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+  .line > :last-child { flex: none; }
+  .line select { width: 130px; }
+  .good { color: var(--ok); }
+  .chips, .menu { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .chips { margin-top: 4px; }
+  .chips > span { display: inline-flex; align-items: center; gap: 8px; padding-left: 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font-size: 13px; }
+  .chips button { padding: 9px; }
+  .menu > span { width: 100%; }
+  .menu button { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+  :is(.chips, .menu) .icon { width: 22px; height: 22px; font-size: 12px; object-fit: contain; }
   footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 16px 24px; border-top: 1px solid var(--line); }
-  footer .primary { margin-left: auto; min-width: 110px; }
-
-  fieldset { min-width: 0; margin: 0; padding: 0; border: none; }
-  legend { margin-bottom: 10px; padding: 0; color: var(--text); font-size: 15px; font-weight: 600; }
-  fieldset label { display: flex; align-items: center; gap: 14px; min-height: 54px; margin-bottom: 8px; padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); cursor: pointer; overflow-wrap: anywhere; }
-  fieldset label:hover { background: var(--panel-2); }
-  fieldset label.on { border-color: var(--accent); background: var(--selection); color: var(--accent-2); font-weight: 600; }
-  fieldset label:has(:disabled) { color: var(--faint); cursor: default; }
-  fieldset input { flex: none; accent-color: var(--accent); }
-  fieldset small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 400; }
-  .link { display: inline-flex; align-items: center; gap: 8px; padding: 8px 0; border: none; background: none; color: var(--accent-2); }
-  .suggest { width: 100%; margin-bottom: 8px; border-color: var(--accent); }
+  .done { margin-left: auto; min-width: 100px; }
+  @media (max-width: 680px) {
+    .body { flex-direction: column; }
+    .who { flex: none; border-right: none; border-bottom: 1px solid var(--line); }
+  }
 
   .field { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 13px; }
   .field :is(input, select) { width: 100%; min-width: 0; }

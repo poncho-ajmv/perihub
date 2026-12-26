@@ -872,6 +872,10 @@ pub struct ProfilesInfo {
     recent: Vec<String>,
     profiles: AppProfiles,
     presets: Vec<String>,
+    /// When each rule last gave the mouse its profile, by its app in lowercase.
+    activated: std::collections::HashMap<String, u64>,
+    /// The apps with an icon the user chose, in lowercase.
+    custom_icons: Vec<String>,
 }
 
 /// App profiles and the focused app. Opening the page starts following the focused app,
@@ -897,6 +901,8 @@ pub async fn profiles_get(app: AppHandle) -> CmdResult<ProfilesInfo> {
             recent: state.profiles.recent_apps(),
             profiles: config.app_profiles.clone(),
             presets: config.lighting_presets.iter().map(|p| p.name.clone()).collect(),
+            activated: state.profiles.activated(),
+            custom_icons: perihub_core::custom_icons::apps(),
         }
     })
     .await
@@ -920,22 +926,11 @@ pub async fn app_choose_folder(app: AppHandle) -> CmdResult<Option<String>> {
 }
 
 /// The folder of a program that is there.
+#[cfg(any(windows, test))]
 fn folder_of(program: &str) -> Option<std::path::PathBuf> {
     // Neither Explorer nor the file dialog takes the long form of a path.
     let program = std::path::Path::new(program.strip_prefix(r"\\?\").unwrap_or(program));
     if program.is_file() { program.parent().map(Into::into) } else { None }
-}
-
-/// Opens the folder of a program in the file manager.
-#[tauri::command]
-pub fn app_open_program_folder(program: String) -> CmdResult<()> {
-    let folder = folder_of(&program).ok_or_else(|| format!("{program} is not there any more"))?;
-    let explorer = if cfg!(windows) { "explorer" } else { "xdg-open" };
-    std::process::Command::new(explorer)
-        .arg(&folder)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("cannot open {}: {e}", folder.display()))
 }
 
 /// Asks for a program's file, first in the folder of the program `beside`, and returns it as an installed app, or
@@ -979,6 +974,24 @@ pub fn apps_seen(apps: Vec<String>) -> Vec<perihub_core::games::InstalledGame> {
         let _ = apps;
         Vec::new()
     }
+}
+
+/// The programs with a window open now, by their name. Windows only.
+#[tauri::command]
+pub async fn apps_open() -> CmdResult<Vec<perihub_core::games::InstalledGame>> {
+    blocking(|| Ok(focus::open_programs().iter().map(|p| perihub_core::apps::chosen(p)).collect())).await
+}
+
+/// Gives an app the icon the user chose, a PNG in base64, or its own back with nothing; on Windows its shortcuts on
+/// the desktop change too.
+#[tauri::command]
+pub async fn app_set_icon(
+    app: String,
+    exe: Option<String>,
+    names: Vec<String>,
+    picture: Option<String>,
+) -> CmdResult<perihub_core::custom_icons::IconChange> {
+    blocking(move || perihub_core::custom_icons::set(&app, exe.as_deref(), &names, picture.as_deref())).await
 }
 
 /// The icons of these apps, for the rules of App profiles; an app without one is left out.
@@ -1365,7 +1378,8 @@ mod tests {
         "apps_installed",
         "app_choose",
         "app_choose_folder",
-        "app_open_program_folder",
+        "apps_open",
+        "app_set_icon",
         "apps_seen",
         "app_icons",
     ];

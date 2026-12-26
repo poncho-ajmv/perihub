@@ -59,9 +59,17 @@ pub struct AppProfiles {
     pub rules: Vec<AppRule>,
     /// Mouse profile while no rule matches, or `None` to go back to the one it had.
     pub other_mouse_profile: Option<u8>,
+    /// The app whose mouse profile stays on, whatever is in focus and even with `enabled` off.
+    pub pinned: Option<String>,
 }
 
 impl AppProfiles {
+    /// The mouse profile that stays on, while the app it is of has a rule with one.
+    pub fn pinned_profile(&self) -> Option<u8> {
+        let app = self.pinned.as_deref()?;
+        self.rules.iter().find(|r| r.app.trim().eq_ignore_ascii_case(app.trim()))?.mouse_profile
+    }
+
     /// The mouse profile for the app in focus: its rule's, or the one for everywhere else.
     pub fn mouse_profile_for(&self, app: Option<&str>) -> Option<u8> {
         app.and_then(|app| self.rule_for(app)).map_or(self.other_mouse_profile, |r| r.mouse_profile)

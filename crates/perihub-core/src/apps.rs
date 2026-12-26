@@ -338,8 +338,7 @@ pub fn chosen(path: &str) -> InstalledGame {
 
 /// What a shortcut (.lnk) opens: the program and its arguments. Only shortcuts to a file on this computer say it.
 /// The layout is Microsoft's [MS-SHLLINK].
-#[cfg(any(windows, test))]
-fn shortcut(data: &[u8]) -> Option<(String, String)> {
+pub(crate) fn shortcut(data: &[u8]) -> Option<(String, String)> {
     let u16_at = |at: usize| Some(u16::from_le_bytes(*data.get(at..)?.first_chunk()?));
     let u32_at = |at: usize| Some(u32::from_le_bytes(*data.get(at..)?.first_chunk()?) as usize);
     let wide = |bytes: &[u8]| {

@@ -4,9 +4,10 @@
 //! Only the active profile changes on the mouse: its memory is never written. Key mappings are not
 //! part of app profiles, because changing them writes the keyboard's memory.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::config::{AppProfiles, LightingPreset};
 use crate::error::{Error, Result};
@@ -61,6 +62,8 @@ struct State {
     presets: Vec<LightingPreset>,
     focused: Option<String>,
     recent: Vec<String>,
+    /// When the mouse last got the profile of each rule, by its app in lowercase (milliseconds since 1970).
+    activated: HashMap<String, u64>,
     /// Preset shown on the keyboard right now (`None`: the normal lighting).
     lighting: Option<String>,
     /// Profile a rule activated on the mouse, and the profile to go back to afterwards.
@@ -265,6 +268,11 @@ impl AppProfileEngine {
         self.state.lock().unwrap().focused.clone()
     }
 
+    /// When each rule last gave the mouse its profile since PeriHub started, by its app in lowercase.
+    pub fn activated(&self) -> HashMap<String, u64> {
+        self.state.lock().unwrap().activated.clone()
+    }
+
     pub fn recent_apps(&self) -> Vec<String> {
         self.state.lock().unwrap().recent.clone()
     }
@@ -358,18 +366,34 @@ impl AppProfileEngine {
         if let Err(error) = self.apply_mouse(mouse) {
             log::warn!("app profiles: mouse profile not changed: {error}");
         }
+        self.note_activated();
+    }
+
+    /// Remembers when the rule of the app in focus had its profile on the mouse, to show that it works.
+    fn note_activated(&self) {
+        let mut state = self.state.lock().unwrap();
+        if !state.profiles.enabled || !state.mouse_connected || state.profiles.pinned_profile().is_some() {
+            return;
+        }
+        let rule = state.focused.as_deref().and_then(|app| state.profiles.rule_for(app));
+        if let Some(rule) = rule.filter(|r| r.mouse_profile.is_some() && r.mouse_profile == state.mouse) {
+            let app = rule.app.trim().to_lowercase();
+            let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
+            state.activated.insert(app, now);
+        }
     }
 
     /// What the matching rule asks for: a preset name and a mouse profile.
     fn targets(&self) -> (Option<String>, Option<u8>) {
         let state = self.state.lock().unwrap();
+        let pinned = state.profiles.pinned_profile();
         if !state.profiles.enabled {
-            return (None, None);
+            return (None, pinned);
         }
         let rule = state.focused.as_deref().and_then(|app| state.profiles.rule_for(app));
         let lighting =
             rule.and_then(|r| r.lighting.clone()).filter(|name| state.presets.iter().any(|p| &p.name == name));
-        (lighting, state.profiles.mouse_profile_for(state.focused.as_deref()))
+        (lighting, pinned.or_else(|| state.profiles.mouse_profile_for(state.focused.as_deref())))
     }
 
     fn apply_lighting(&self, target: Option<String>) -> Result<()> {
@@ -1131,6 +1155,7 @@ mod tests {
             enabled: true,
             rules: vec![game("ph-launcher.exe", Some(r"C:\Games\PH"), 2), game("ph-tool.exe", None, 3)],
             other_mouse_profile: Some(1),
+            pinned: None,
         };
         for (app, path) in [
             ("ph-game.exe", r"\\?\c:\games\ph\bin\ph-game.exe"),
@@ -1154,12 +1179,34 @@ mod tests {
     }
 
     #[test]
+    fn a_pinned_profile_stays_on_and_only_a_rule_that_worked_is_noted() {
+        let (task, sim) = sim_mouse(&[true, true, true, false, false]);
+        let manager = Manager::with_mouse_for_test(task);
+        let status = manager.status();
+        let rule = |app: &str, n| AppRule { app: app.into(), mouse_profile: Some(n), ..Default::default() };
+        let rules = vec![rule("Game.exe", 2), rule("other.exe", 3)];
+        let pinned = AppProfiles { rules, pinned: Some("game.exe".into()), ..Default::default() };
+        let engine = AppProfileEngine::with_debounce(manager, pinned.clone(), Vec::new(), Duration::ZERO);
+        engine.devices_changed(&status);
+        engine.focus_changed(Some("other.exe".into()));
+        engine.set_profiles(AppProfiles { enabled: true, ..pinned.clone() }, Vec::new());
+        assert_eq!(sim.lock().unwrap().selected, [[0, 2]]);
+        assert!(engine.activated().is_empty());
+        // Let go: the app in focus decides again, then the profile it had at first.
+        engine.set_profiles(AppProfiles { enabled: true, pinned: None, ..pinned.clone() }, Vec::new());
+        assert_eq!(engine.activated().keys().collect::<Vec<_>>(), ["other.exe"]);
+        // Pinned to an app that has no rule any more: nothing to keep.
+        engine.set_profiles(AppProfiles { pinned: Some("gone.exe".into()), ..pinned }, Vec::new());
+        assert_eq!(sim.lock().unwrap().selected, [[0, 2], [0, 3], [0, 1]]);
+    }
+
+    #[test]
     fn the_profile_for_everywhere_else_reaches_the_mouse() {
         let (task, sim) = sim_mouse(&[true, true, true, false, false]);
         let manager = Manager::with_mouse_for_test(task);
         let status = manager.status();
         let game = AppRule { app: "game.exe".into(), mouse_profile: Some(2), ..Default::default() };
-        let profiles = AppProfiles { enabled: true, rules: vec![game], other_mouse_profile: Some(3) };
+        let profiles = AppProfiles { enabled: true, rules: vec![game], other_mouse_profile: Some(3), pinned: None };
         let engine = AppProfileEngine::with_debounce(manager, profiles.clone(), Vec::new(), Duration::ZERO);
         engine.devices_changed(&status);
         for app in ["game.exe", "notes.exe", "mail.exe", "game.exe"] {
