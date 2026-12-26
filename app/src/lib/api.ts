@@ -1670,6 +1670,8 @@ export const api = {
   githubSignInCancel: () => invoke<void>("github_sign_in_cancel"),
   githubSignOut: () => invoke<void>("github_sign_out"),
   githubCreateIssue: (title: string, body: string) => invoke<GithubIssue>("github_create_issue", { title, body }),
+  githubCreateComment: (issueNumber: number, body: string) =>
+    invoke<GithubIssue>("github_create_comment", { issueNumber, body }),
   /** "device": where the code is typed; "applications": where the user revokes PeriHub's access. */
   githubOpen: (page: "device" | "applications") => invoke<void>("github_open", { page }),
   githubOpenIssue: (number: number) => invoke<void>("github_open_issue", { number }),

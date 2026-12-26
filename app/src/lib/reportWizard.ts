@@ -296,8 +296,9 @@ export function formAddress(
   system: string,
   recording: string | null = null,
   software = "",
+  model = "",
 ): string {
-  const address = builderAddress(c, live, version, system, recording, software);
+  const address = builderAddress(c, live, version, system, recording, software, model);
   // The test form's only dropdown: what the device is (the mouse's own builder fills it in already).
   if (address.includes(DEVICE_REQUEST) || address.includes("device-type=")) return address;
   const type = c.target.type === "receiver" ? "Receiver" : c.kind === "mouse" ? "Mouse" : c.kind === "keyboard" ? "Keyboard" : null;
@@ -311,6 +312,7 @@ function builderAddress(
   system: string,
   recording: string | null,
   software: string,
+  model: string,
 ): string {
   const t = c.target;
   switch (t.type) {
@@ -329,7 +331,7 @@ function builderAddress(
     case "receiver":
       return deviceTestFormUrl(receiverTest(t.receiver, null, version, system), version, system);
     case "unknown":
-      return deviceRequestUrl(t.device, version, system, recording, software);
+      return deviceRequestUrl(t.device, version, system, recording, software, model);
   }
 }
 

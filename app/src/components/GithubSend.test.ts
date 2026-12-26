@@ -8,12 +8,14 @@ const api = vi.hoisted(() => ({
   githubSignInWait: vi.fn(),
   githubSignInCancel: vi.fn(),
   githubCreateIssue: vi.fn(),
+  githubCreateComment: vi.fn(),
   githubOpen: vi.fn(),
   githubOpenIssue: vi.fn(),
   copyText: vi.fn(),
 }));
 vi.mock("../lib/api", async (original) => ({ ...(await original<typeof import("../lib/api")>()), api }));
 
+import { lastIssue, rememberIssue } from "../lib/githubIssues";
 import GithubSend, { resetGithubSendForTest } from "./GithubSend.svelte";
 
 const draft = { form: "test" as const, title: "Test report: ASUS ROG Keris", body: "### Test report\n\n```text\nPeriHub 0.12.0\n```" };
@@ -32,6 +34,7 @@ function later<T>() {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   vi.useFakeTimers();
   vi.clearAllMocks();
   resetGithubSendForTest();
@@ -42,6 +45,7 @@ beforeEach(() => {
   api.githubOpenIssue.mockResolvedValue(undefined);
   api.copyText.mockResolvedValue(undefined);
   api.githubCreateIssue.mockResolvedValue({ number: 312, url: "https://github.com/hex-dump/perihub/issues/312" });
+  api.githubCreateComment.mockResolvedValue({ number: 312, url: "https://github.com/hex-dump/perihub/issues/312#issuecomment-1" });
 });
 afterEach(async () => {
   cleanup();
@@ -251,5 +255,37 @@ describe("Send to GitHub", () => {
     expect(document.body.textContent).toContain("longer than GitHub takes in one issue");
     expect(screen.getByRole("button", { name: "Open the form" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Send to GitHub" })).toBeNull();
+  });
+
+  it("defaults to commenting on the saved issue for the device and allows switching to a new issue", async () => {
+    api.githubStatus.mockResolvedValue({ configured: true, signed_in: true, remembered: true });
+    rememberIssue("0b05:195c", { number: 312, url: "https://github.com/hex-dump/perihub/issues/312" });
+    const withBlock = { ...draft, body: `${draft.body}\n\n<!-- perihub:report\n{"v":1,"form":"test"}\n-->` };
+    render(GithubSend, { props: { draft: withBlock, deviceKey: "0b05:195c", fallback } });
+    await settle();
+    expect(screen.getByRole("button", { name: "Add as comment to #312" }).getAttribute("aria-pressed")).toBe("true");
+    await click("Comment on #312");
+    await settle();
+    expect(api.githubCreateComment).toHaveBeenCalledWith(312, withBlock.body);
+    expect(api.githubCreateIssue).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("your comment was added to issue #312");
+  });
+
+  it("lets the user comment on a manually entered issue number and saves it for next time", async () => {
+    api.githubStatus.mockResolvedValue({ configured: true, signed_in: true, remembered: true });
+    api.githubCreateComment.mockResolvedValueOnce({ number: 455, url: "https://github.com/hex-dump/perihub/issues/455#issuecomment-2" });
+    render(GithubSend, { props: { draft, deviceKey: "046d:c08b", fallback } });
+    await settle();
+    await click("Already have an issue? Comment on #...");
+    const input = screen.getByRole("textbox", { name: "Existing issue number" });
+    await fireEvent.input(input, { target: { value: "abc" } });
+    expect(document.body.textContent).toContain("Enter a positive issue number");
+    expect((screen.getByRole("button", { name: "Send to GitHub" }) as HTMLButtonElement).disabled).toBe(true);
+    await fireEvent.input(input, { target: { value: "#455" } });
+    await click("Comment on #455");
+    await settle();
+    expect(api.githubCreateComment).toHaveBeenCalledWith(455, draft.body);
+    expect(lastIssue("046d:c08b")?.number).toBe(455);
+    expect(document.body.textContent).toContain("your comment was added to issue #455");
   });
 });
