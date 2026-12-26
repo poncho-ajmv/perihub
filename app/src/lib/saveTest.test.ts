@@ -8,7 +8,7 @@ import type {
 } from "./api";
 import { candidates, type Answer, type Probed } from "./reportWizard";
 import {
-  changeText, handOverUnfinished, initialChecks, OLD_UNFINISHED_KEY, protectionText, runSaveTest, saveTestOffers, saveTestPlan,
+  changeText, handOverUnfinished, initialChecks, nextDpi, OLD_UNFINISHED_KEY, protectionText, runSaveTest, saveTestOffers, saveTestPlan,
   unfinishedText, valueText,
   type Change, type SaveTestPlan, type TestControl, type TestStep, type UnfinishedResult, type UnfinishedTest, type Waiting,
   type WriteTestApi,
@@ -179,6 +179,35 @@ describe("the plan and the panel, by family", () => {
     expect(changeText(pollPlan)).toBe("the polling rate");
     expect(valueText(pollPlan, 1000)).toBe("1000 Hz");
     expect(whyNot(probe({ peripherals: [{ ...pollingOnly, limits: { ...pollingOnly.limits, polling_hz: [1000] } }] }))).toBe("settings.wizard.save.why.noValue");
+    // An off-step DPI (like 872 DPI with step 50, issue #538) must never propose an invalid target (922) or fail
+    // on restore: nextDpi returns null and peripheralPlan falls back to brightness or polling rate.
+    expect(nextDpi(872, { min: 100, max: 35000, step: 50, list: [] })).toBeNull();
+    expect(nextDpi(872, { min: 100, max: 35000, step: 1, list: [] })).toBe(873);
+    expect(nextDpi(50, { min: 100, max: 35000, step: 50, list: [] })).toBeNull();
+    const offStepDpi: PeripheralInfo = {
+      ...peripheral,
+      key: "1532:00c1",
+      brand: "Razer",
+      model: "Viper V3 Pro (Wireless)",
+      can_save: false,
+      changes_stay: true,
+      settings: { dpi_levels: [872], polling_hz: 1000, options: {}, leds: [] },
+      limits: { dpi: { min: 100, max: 35000, step: 50 }, polling_hz: [125, 500, 1000, 2000, 4000, 8000], options: [], leds: [] },
+    };
+    const offStepPlan = planOf(probe({ peripherals: [offStepDpi] }));
+    expect([offStepPlan.change, offStepPlan.from, offStepPlan.to]).toEqual([
+      { family: "peripheral", key: "1532:00c1", setting: "polling", index: 0, save: false, light: "" },
+      1000, 2000,
+    ]);
+    // Another off-step level in the list also skips DPI because core validation checks every level.
+    const secondOffStep: PeripheralInfo = {
+      ...offStepDpi,
+      active_dpi: 1,
+      settings: { dpi_levels: [800, 872], polling_hz: 1000, options: {}, leds: [] },
+    };
+    expect(planOf(probe({ peripherals: [secondOffStep] })).change).toMatchObject({ setting: "polling" });
+    const offStepNoFallback: PeripheralInfo = { ...offStepDpi, limits: { ...offStepDpi.limits, polling_hz: [1000] } };
+    expect(whyNot(probe({ peripherals: [offStepNoFallback] }))).toBe("settings.wizard.save.why.noValue");
     const r = planOf(probe({ receivers: [bolt] }, { live: { dpi: 1000, saved_dpi: null } as LogitechLive }));
     expect([r.from, r.to, r.persists, r.undo]).toEqual([1000, 1050, "app", false]);
     expect(r.protections).toEqual(["sameSave", "putsBack", "validDpi", "readBackDpi", "ownDpi"]);
