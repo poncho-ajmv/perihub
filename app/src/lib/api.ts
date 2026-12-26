@@ -314,6 +314,10 @@ export type LedEffect =
   | { mode: "fixed"; color: Rgb }
   | { mode: "breathing"; color: Rgb; period_ms: number; brightness: number }
   | { mode: "cycle"; period_ms: number; brightness: number }
+  /** These three have no settings: only profile format 10 holds them (see `LedZone.saved_effects`). */
+  | { mode: "wave" }
+  | { mode: "pulsar_point" }
+  | { mode: "neutron_null" }
   | { mode: "raw"; bytes: number[] };
 
 export interface ProfileSettings {
@@ -375,6 +379,8 @@ export interface LedZone {
   feature: number;
   /** The LED slot of the onboard profile that holds the zone's effect, or null when PeriHub does not know it. */
   slot: number | null;
+  /** Effects a profile can hold for the zone although the mouse does not list them in `effects`. */
+  saved_effects?: number[];
 }
 
 /** A light without colour that a mouse reports through 0x1300 (LED software control): PeriHub only reads it. */
@@ -1186,7 +1192,7 @@ export type BlindValue =
 
 /** An LED map (the core's ledmap::LedMap, docs/led-maps.md): the key under each LED of a keyboard. */
 export type LedKey = number | "fn";
-export type LedMapSize = "60" | "65" | "75" | "tkl" | "100";
+export type LedMapSize = "60" | "65" | "75" | "tkl" | "96" | "100";
 export type LedMapLayout = "ansi" | "iso" | "jis" | "abnt" | "mixed";
 export interface LedMap {
   format: number;

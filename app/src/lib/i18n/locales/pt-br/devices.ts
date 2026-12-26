@@ -224,6 +224,7 @@ export default {
   "devices.layout.shapeRead": "Formato lido do teclado ({read})",
   "devices.layout.shapeSystem": "Formato do layout do sistema",
   "devices.layout.shapeYou": "Formato definido por você",
+  "devices.layout.sizeGuess": "O teclado não informa o tamanho: escolha o seu.",
   "devices.layout.sizeKeys": "pelas teclas que o teclado informa",
   "devices.layout.sizeModel": "pelo nome do modelo",
   "devices.layout.sizeYou": "definido por você (detectado: {detected})",
