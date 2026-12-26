@@ -141,3 +141,29 @@ gets what a G915 behind its receiver gets, as experimental: the lights in host m
 [logitech-keyboard-lighting.md](logitech-keyboard-lighting.md), "The G815 on its cable"). Over Bluetooth (`046d:b390`),
 what the keyboard keeps in its own memory (startup/shutdown effects and light timers) is neither offered nor saved. The connection opens
 read-only, and only the Host access of a keyboard whose features allow it lifts that, after the No warranty box.
+
+## Dynamic read-only discovery for unlisted `046d:*` devices
+
+When a connected Logitech (`046d:*`) USB or Bluetooth mouse or keyboard is not in any known table or driver
+(`models::MODELS`, `direct::DIRECT`, `receiver::RECEIVERS`, `g300`, `peripheral::models()`) and is not a headset,
+audio device, webcam, game controller, receiver or virtual keyboard (`046d:c232`), `direct::discover_dynamic` checks
+whether it exposes a Logitech HID++ collection:
+
+- **USB:** usage page `0xFF00` with usage `0x0001` or `0x0002`, or usage page `0xFF43`.
+- **Bluetooth Low Energy:** usage page `0xFF43` with usage `0x0202`.
+
+Safety rules for dynamically discovered devices:
+
+- **Read-only only:** `drive` is always `false`, `UnsupportedDevice::read_only` is always `true`, and the connection
+  never leaves `Access::ReadOnly` (`READ_ONLY_CALLS` and `READ_ONLY_GETS` with parameter 0 only).
+- **Linux typing protection (fail closed):** on Linux, PeriHub reads each node's report descriptor from
+  `/sys/class/hidraw/*/device/report_descriptor` without opening `/dev/hidraw*`. A node is opened only if its
+  descriptor is read and parsed cleanly and contains no keyboard or keypad collection (`0001/0006`, `0001/0007`) and no
+  keyboard usage page (`0x0007`), and hidapi reports no keyboard/keypad collection on that path. If typing shares the
+  HID++ node, PeriHub leaves it closed and lists it transparently as closed for typing with its sysfs descriptors for
+  test reports. If the descriptor cannot be read on Linux, the node stays closed.
+- **Non-HID++ 2.0 devices:** a USB device that explicitly answers HID++ 1.x or a HID++ 1.0 error is not probed again
+  until replugged, and a silent USB candidate stops after bounded retries (`DYNAMIC_USB_MAX_TRIES`). Until a
+  dynamically discovered device answers HID++ 2.0 (or is listed as closed for typing on Linux), it stays out of the
+  device sidebar and remains available in Send a report. Once shown on its own page, it is removed from the unknown
+  device list so it is never duplicated.
