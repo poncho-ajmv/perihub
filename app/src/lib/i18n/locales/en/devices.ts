@@ -223,6 +223,7 @@ export default {
   "devices.layout.shapeRead": "Shape read from the keyboard ({read})",
   "devices.layout.shapeSystem": "Shape from the system's layout",
   "devices.layout.shapeYou": "Shape set by you",
+  "devices.layout.sizeGuess": "The keyboard does not report its size: choose yours.",
   "devices.layout.sizeKeys": "from the keys the keyboard reports",
   "devices.layout.sizeModel": "from the model name",
   "devices.layout.sizeYou": "set by you (detected: {detected})",

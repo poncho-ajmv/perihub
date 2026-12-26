@@ -222,6 +222,7 @@ export default {
   "devices.layout.shapeRead": "形状从键盘读取（{read}）",
   "devices.layout.shapeSystem": "形状来自系统布局",
   "devices.layout.shapeYou": "形状由你设置",
+  "devices.layout.sizeGuess": "键盘未报告尺寸：请选择你的尺寸。",
   "devices.layout.sizeKeys": "来自键盘上报的按键",
   "devices.layout.sizeModel": "来自型号名称",
   "devices.layout.sizeYou": "由你设置（检测到：{detected}）",

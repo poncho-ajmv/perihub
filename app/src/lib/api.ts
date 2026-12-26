@@ -319,6 +319,10 @@ export type LedEffect =
   | { mode: "fixed"; color: Rgb }
   | { mode: "breathing"; color: Rgb; period_ms: number; brightness: number }
   | { mode: "cycle"; period_ms: number; brightness: number }
+  /** These three have no settings: only profile format 10 holds them (see `LedZone.saved_effects`). */
+  | { mode: "wave" }
+  | { mode: "pulsar_point" }
+  | { mode: "neutron_null" }
   | { mode: "raw"; bytes: number[] };
 
 export interface ProfileSettings {
@@ -380,6 +384,8 @@ export interface LedZone {
   feature: number;
   /** The LED slot of the onboard profile that holds the zone's effect, or null when PeriHub does not know it. */
   slot: number | null;
+  /** Effects a profile can hold for the zone although the mouse does not list them in `effects`. */
+  saved_effects?: number[];
 }
 
 /** A light without colour that a mouse reports through 0x1300 (LED software control): PeriHub only reads it. */
@@ -615,6 +621,13 @@ export interface DeviceStatus {
   sandboxed: boolean;
   /** The first detection pass is over: until then empty lists mean "not looked at yet", not "nothing there". */
   scanned: boolean;
+  /** The kinds of device PeriHub is used with: one that is off is not opened, nor in the lists above. */
+  uses?: DeviceUses;
+}
+
+export interface DeviceUses {
+  mouse: boolean;
+  keyboard: boolean;
 }
 
 /** A device paired with a receiver that PeriHub does not support yet, as far as it could be read. */
@@ -1184,7 +1197,7 @@ export type BlindValue =
 
 /** An LED map (the core's ledmap::LedMap, docs/led-maps.md): the key under each LED of a keyboard. */
 export type LedKey = number | "fn";
-export type LedMapSize = "60" | "65" | "75" | "tkl" | "100";
+export type LedMapSize = "60" | "65" | "75" | "tkl" | "96" | "100";
 export type LedMapLayout = "ansi" | "iso" | "jis" | "abnt" | "mixed";
 export interface LedMap {
   format: number;
@@ -1656,6 +1669,8 @@ export const api = {
   /** Read-only mode: nothing that changes a device is sent to it. */
   readOnly: () => invoke<boolean>("app_read_only"),
   setReadOnly: (on: boolean) => invoke<boolean>("app_set_read_only", { on }),
+  /** The kinds of device to use PeriHub with. The status that follows says it too. */
+  setUses: (uses: DeviceUses) => invoke<void>("app_set_uses", { uses }),
   onReadOnly: (handler: (on: boolean) => void): Promise<UnlistenFn> =>
     listen<boolean>("read-only-changed", (event) => handler(event.payload)),
   /** A save test starts on the device of change: false while an earlier test on it has not put its old value back.
