@@ -223,6 +223,7 @@ export default {
   "devices.layout.shapeRead": "Fiziksel düzen klavyeden okundu ({read})",
   "devices.layout.shapeSystem": "Fiziksel düzen sistemdeki klavye düzeninden",
   "devices.layout.shapeYou": "Fiziksel düzeni siz belirlediniz",
+  "devices.layout.sizeGuess": "Klavye boyutunu bildirmiyor: seninkini seç.",
   "devices.layout.sizeKeys": "klavyenin bildirdiği tuşlardan",
   "devices.layout.sizeModel": "model adından",
   "devices.layout.sizeYou": "sizin tarafınızdan ayarlandı (algılanan: {detected})",

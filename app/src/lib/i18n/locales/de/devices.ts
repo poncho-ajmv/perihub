@@ -223,6 +223,7 @@ export default {
   "devices.layout.shapeRead": "Form von der Tastatur ausgelesen ({read})",
   "devices.layout.shapeSystem": "Form vom Systemlayout",
   "devices.layout.shapeYou": "Form von dir festgelegt",
+  "devices.layout.sizeGuess": "Die Tastatur meldet ihre Größe nicht: Wähle deine.",
   "devices.layout.sizeKeys": "aus den Tasten, die die Tastatur meldet",
   "devices.layout.sizeModel": "aus dem Modellnamen",
   "devices.layout.sizeYou": "von dir festgelegt (erkannt: {detected})",

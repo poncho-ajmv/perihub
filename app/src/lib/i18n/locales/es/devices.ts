@@ -224,6 +224,7 @@ export default {
   "devices.layout.shapeRead": "Distribución física leída del teclado ({read})",
   "devices.layout.shapeSystem": "Distribución física según la distribución del sistema",
   "devices.layout.shapeYou": "Distribución física configurada por ti",
+  "devices.layout.sizeGuess": "El teclado no indica su tamaño: elige el tuyo.",
   "devices.layout.sizeKeys": "según las teclas que indica el teclado",
   "devices.layout.sizeModel": "según el nombre del modelo",
   "devices.layout.sizeYou": "elegido por ti (detectado: {detected})",
