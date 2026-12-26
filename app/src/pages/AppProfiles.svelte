@@ -5,6 +5,7 @@
   import Menu from "../components/Menu.svelte";
   import { appList, saveAppList } from "../lib/appList.svelte";
   import { copyText } from "../lib/clipboard";
+  import RemoveDialog from "../components/RemoveDialog.svelte";
   import { trapFocus } from "../lib/focusTrap";
   import { iconPicture } from "../lib/iconPicture";
   import { api, debounce, errorText, type AppKind, type AppProfiles, type AppRule, type DeviceStatus, type IconChange, type InstalledGame, type MouseProfile, type MouseState, type ProfilesInfo } from "../lib/api";
@@ -440,7 +441,8 @@
   }
 
   function escape() {
-    if (picked) close();
+    if (removing) removing = null;
+    else if (picked) close();
     else if (choosing && search) search = "";
     else if (choosing) location.hash = "#mouse";
   }
@@ -488,9 +490,12 @@
     return profileEnabled(n) ? base : t("settings.appProfiles.profileDisabled", { profile: base });
   }
 
-  function removeRule(i: number) {
-    profiles.rules.splice(i, 1);
-    picked = null;
+  /** The app whose profile is about to be removed. */
+  let removing = $state.raw<AppRule | null>(null);
+
+  function removeRule() {
+    profiles.rules.splice(profiles.rules.indexOf(removing!), 1);
+    picked = removing = null;
     changed();
   }
 
@@ -560,13 +565,13 @@
                 <button class="open" aria-haspopup="dialog" onclick={() => (picked = "desktop")}>
                   <span class="icon none"><Icon name="mouse" /></span>
                   <span class="name">{t("settings.appProfiles.outside")}</span>
-                  <span class="slot">{profiles.other_mouse_profile ? profileLabel(profiles.other_mouse_profile) : t("settings.appProfiles.goBack")}</span>
+                  {#if !profiles.other_mouse_profile}<span class="slot">{t("settings.appProfiles.goBack")}</span>{/if}
                 </button>
               </li>
               {#each profiles.rules as r, i (i)}
                 {@const name = nameOf(r)}
-                {@render tile(r.app, name, () => (picked = { rule: i }), r === pinnedRule ? t("settings.appProfiles.pinned") : r.mouse_profile ? profileLabel(r.mouse_profile) : (r.lighting ?? t("settings.appProfiles.dontChange")),
-                  `${t("settings.appProfiles.removeRule")}: ${name}`, () => removeRule(i))}
+                {@render tile(r.app, name, () => (picked = { rule: i }), r === pinnedRule ? t("settings.appProfiles.pinned") : r.mouse_profile ? t("settings.appProfiles.ownProfile") : (r.lighting ?? t("settings.appProfiles.dontChange")),
+                  `${t("settings.appProfiles.removeRule")}: ${name}`, () => (removing = r))}
               {/each}
             </ul>
             {#if usesDisabledProfile}<p class="note muted small">{t("settings.appProfiles.disabledSkipped")}</p>{/if}
@@ -647,7 +652,9 @@
           </section>
         </div>
 
-      {#if choosing ? full || (slot && !profileEnabled(slot)) : picked === "desktop" || rule || app}
+      {#if removing}
+        <RemoveDialog name={nameOf(removing)} oncancel={() => (removing = null)} onremove={removeRule} />
+      {:else if choosing ? full || (slot && !profileEnabled(slot)) : picked === "desktop" || rule || app}
         {@const open = rule ?? app}
         {@const file = rule ? rule.path : app?.exe}
         <!-- Everything is kept as it is changed, so a click outside only closes. -->
@@ -808,7 +815,7 @@
             <footer>
               {#if rule}
                 {@const edited = rule}
-                <button class="ghost" onclick={() => removeRule(profiles.rules.indexOf(edited))}>{t("settings.appProfiles.removeRule")}</button>
+                <button class="ghost" onclick={() => (removing = edited)}>{t("settings.appProfiles.removeRule")}</button>
               {:else if app}
                 {@const a = app}
                 <button class="ghost" onclick={() => hide(a, true)}>{t("settings.appProfiles.hide", { name: a.name })}</button>

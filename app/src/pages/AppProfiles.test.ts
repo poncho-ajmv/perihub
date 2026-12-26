@@ -154,8 +154,8 @@ describe("App profiles", () => {
     await open("Marvel Rivals");
     // The desktop is on slot 1.
     await pick("Its own");
-    expect(button("Remove rule: Marvel Rivals")).toBeTruthy();
-    expect(button(/Marvel Rivals Slot 2/)).toBeTruthy();
+    expect(button("Remove profile: Marvel Rivals")).toBeTruthy();
+    expect(button(/Marvel Rivals Own profile/)).toBeTruthy();
     expect(api.setProfiles).not.toHaveBeenCalled();
     page.unmount();
     const rule = { app: "Marvel.exe", name: "Marvel Rivals", kind: "game", path: rivals.exe, folder: rivals.folder, lighting: null, mouse_profile: 2 };
@@ -360,7 +360,18 @@ describe("App profiles", () => {
     await fireEvent.click(screen.getByTitle(rivals.exe));
     await new Promise((r) => setTimeout(r, 450));
     expect(lastSaved()).toMatchObject({ pinned: "Marvel.exe", rules: [{ app: "Marvel.exe", path: rivals.exe, mouse_profile: 2 }] });
-    await open("Remove rule");
+    await open("Remove profile");
+    const choices = () => [...screen.getByRole("alertdialog").querySelectorAll("button")].map((b) => b.textContent);
+    expect(choices()).toEqual(["Cancel", "Remove"]);
+    await open("Remove");
+    // The buttons trade places, and nothing is removed yet.
+    expect(choices()).toEqual(["Yes, remove", "Cancel"]);
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await open("Remove profile");
+    await open("Remove");
+    await open("Yes, remove");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     page.unmount();
     expect(lastSaved()).toMatchObject({ pinned: null, rules: [] });
   });
