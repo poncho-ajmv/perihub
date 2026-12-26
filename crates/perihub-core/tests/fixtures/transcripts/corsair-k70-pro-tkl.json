@@ -9,9 +9,10 @@
   "family": "corsair-bragi",
   "access": "read-only",
   "recorded_by": "PeriHub 0.18.1 on linux x86_64",
-  "source": "issue #508: the test report of a Corsair K70 PRO TKL on USB (PeriHub 0.18.1 on linux x86_64)",
+  "source": "issue #508: test reports of a Corsair K70 PRO TKL on USB (PeriHub 0.18.1 and test/k70-pro-tkl-508 (4843e33) on linux x86_64; identical read transcript)",
   "notes": [
-    "Real Corsair K70 PRO TKL (1b1c:2b14, 256-byte Bragi packets) on USB cable, firmware 1.12.54, ISO layout. The tester confirmed the model and the polling rate, and was not sure about the firmware. Its lighting is not in the transcript: opening resource 0x01 answered status 0x06 both times. PeriHub 0.18.1 counted 139 LEDs."
+    "Real Corsair K70 PRO TKL (1b1c:2b14, 256-byte Bragi packets) on USB cable, firmware 1.12.54, ISO layout (property 0x41 = 2; UK English detected on KDE Plasma in the second report). The tester confirmed the model and the polling rate, and was not sure about the firmware.",
+    "In the first report (PeriHub 0.18.1, 139 LEDs), opening lighting resource 0x01 answered status 0x06 both times. In the second report (test/k70-pro-tkl-508, commit 4843e33, 2026-12-26, 125 LEDs on resource 0x22), all 6 lighting writes succeeded: keys changed colour, the game mode knob stayed dark as intended, and turning lighting off restored the keyboard's original lighting (00:32:38 to 00:32:46). The tester reported that the volume knob and the two buttons beside it did not work while software mode (0x03 = 2) was active. Normal typing and staying lit past one minute are not yet confirmed."
   ],
   "expect": {
     "dpi": null,

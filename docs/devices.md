@@ -391,8 +391,10 @@ HARPOON, DARK CORE RGB PRO and IRONCLAW receivers; not yet the Slipstream V2). T
 - **K70 MAX** (`1b1c:1bc0`): the experimental lighting uses the resource and data format this keyboard has
   (it refused the one the other models use, issues #449 and #450). Not tried on a real one with PeriHub yet.
 - **K70 PRO TKL** (`1b1c:2b14`): the same, for the same reason (issue #508). PeriHub lights the keys and the iCUE
-  button, and leaves the game mode button dark: the longer data that lights it hung a keyboard in another project's test. Not
-  tried on a real one with PeriHub yet.
+  button, and leaves the game mode button dark: the longer data that lights it hung a keyboard in another project's test.
+  In the first test on a real unit (Linux, `test/k70-pro-tkl-508@4843e33`), the colour change and restore worked and the
+  game mode knob stayed dark, **but the volume knob and the two buttons beside it did not respond while software lighting
+  was active**; normal typing and staying lit past one minute are not yet confirmed, so it stays experimental.
 - **K60 RGB PRO TKL** (`1b1c:1bc7`, and the white one `1bed`): 👁 read-only, from the lists of OpenRGB and ckb-next. Its
   lighting stays closed until a tester confirms a keyboard of this generation.
 - With more than one device on the same receiver, PeriHub shows the first one only, for now.
