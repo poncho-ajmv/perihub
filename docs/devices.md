@@ -1,8 +1,9 @@
 # Devices
 
 What PeriHub recognizes, and how far each device is supported. PeriHub only talks to the
-devices listed here, and to the keyboards with QMK firmware described at the end: it never sends
-anything to a device it does not recognize.
+devices listed here, to unlisted Logitech (`046d:*`) HID++ 2.0 mice and keyboards in read-only
+mode (below), and to the keyboards with QMK firmware described at the end: it never sends anything
+to any other device it does not recognize.
 
 **Support levels**
 
@@ -347,6 +348,13 @@ offered, and the connection refuses anything but reads. The test report has ever
   Windows, next to the mouse collection (`0001/0002`); on Linux one hidraw node holds both, with no keyboard typing,
   so the udev rule opens it (`KERNELS=="0005:046D:B02A.*"`). PeriHub reads its name, firmware, features, battery and
   DPI range without changing anything until a test report shows what it answers.
+- **Unlisted Logitech HID++ 2.0 mice and keyboards (dynamic discovery, 👁 read-only):** any other Logitech (`046d:*`)
+  mouse or keyboard on USB (with a `ff00/0001`, `ff00/0002` or `ff43` HID++ collection) or Bluetooth Low Energy
+  (`ff43/0202`) is discovered automatically and read with read-only HID++ 2.0 commands only, without needing its USB or
+  Bluetooth id in the table below. Standard Logitech mice and keyboards without a HID++ collection, headsets, webcams
+  and unknown receivers are ignored. On Linux, PeriHub checks the sysfs report descriptor without opening the device and
+  never opens a node that shares keyboard or keypad typing or whose descriptor cannot be read. Test reports include the
+  real product id, connection, collections, descriptors and HID++ features.
 
 <!-- generated: table logitech-direct -->
 | Device | USB ID | Opened on Linux | Level |
