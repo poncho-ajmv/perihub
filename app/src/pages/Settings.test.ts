@@ -178,12 +178,12 @@ describe("Settings", () => {
   it("says in About which test build this is, and nothing in a release", async () => {
     api.appSettings.mockResolvedValue({ ...settings(false), build: "test/x@abc1234" });
     const { unmount } = render(Settings, { props: { status } });
-    await waitFor(() => expect(document.body.textContent).toContain("Test build test/x@abc1234"));
+    await waitFor(() => expect(document.getElementById("settings-about")!.textContent).toContain("Test build test/x@abc1234"));
     unmount();
     api.appSettings.mockResolvedValue(settings(false));
     render(Settings, { props: { status } });
     await waitFor(() => expect(autostartBox().checked).toBe(false));
-    expect(document.body.textContent).not.toContain("Test build");
+    expect(document.getElementById("settings-about")!.textContent).not.toContain("Test build");
   });
 
   it("reads autostart again when the window comes back, as Task Manager can change it", async () => {

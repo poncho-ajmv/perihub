@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { t, type MessageKey } from "./i18n/index.svelte";
 import type { Change, UnfinishedResult, UnfinishedTest } from "./saveTest";
+import type { DownloadedTestBuild, TestBuildsList } from "./testBuilds";
 
 // ---- Types shared with the Rust backend (same field names as serde) ----
 
@@ -1724,6 +1725,13 @@ export const api = {
   onUpdate: (handler: (update: UpdateInfo) => void): Promise<UnlistenFn> =>
     listen<UpdateInfo>("update-available", (event) => handler(event.payload)),
   installUpdate: () => invoke<void>("update_install"),
+  /** Active test builds published to the rolling `test-builds` prerelease (test_builds.rs). */
+  testBuildsList: () => invoke<TestBuildsList>("test_builds_list"),
+  testBuildsDownload: (branch: string, assetName: string) =>
+    invoke<DownloadedTestBuild>("test_builds_download", { branch, assetName }),
+  testBuildsOpen: (path: string, runInstaller: boolean) =>
+    invoke<void>("test_builds_open", { path, runInstaller }),
+  testBuildsOpenRelease: () => invoke<void>("test_builds_open_release"),
   /** Tells the tray and the notifications, which have no window of their own, the language of the interface. */
   setLanguage: (code: string) => invoke<void>("app_set_language", { code }),
   /** The version now running, once, when the installer of an update started PeriHub. */
