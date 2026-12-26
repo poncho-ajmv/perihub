@@ -59,8 +59,8 @@ impl DirectModel {
 /// The devices PeriHub reads on their own connection. Interfaces and collections come from the
 /// owners' device requests.
 ///
-/// The PRO K/DA (issue #40) was read here until it got a driver of its own
-/// (`crate::peripheral::logitech_pro_kda`).
+/// The PRO K/DA (issue #40) and the G910 Orion Spectrum (issue #374) were read here until they got a driver of
+/// their own (`crate::peripheral::logitech_pro_kda`).
 pub const DIRECT: &[DirectModel] = &[
     // Issue #146: interface 0 keyboard; interface 1 mouse, system and consumer collections; interface 2
     // only HID++ (FF00, usages 0001 and 0002), so no typing shares it.
@@ -127,6 +127,24 @@ pub const DIRECT: &[DirectModel] = &[
         bluetooth: false,
         drive: true,
     },
+    // Issue #496 (Windows): a keyboard that names itself G515_LS_TKL over Bluetooth, on b390. The one of issue #253 and
+    // Solaar's dump of another list b389 there, so the request is the only source of this id. Its collections are the
+    // mouse (0001/0002, id 15), the keyboard (0001/0006, id 18), consumer keys (000c/0001, id 03), HID++ (ff43/0202, the
+    // long report only) and ff47/0001 (id f0), which PeriHub leaves alone. On Linux one hidraw node holds them all, so
+    // typing shares it. The report of issue #504 (Windows, PeriHub 0.18.1) was clean: over Bluetooth it lists the
+    // features, zone, effects and keys the G515 of issue #253 lists behind its receiver, and names b390, 40b4 and c355 as
+    // its own ids. Host mode fits in the 20-byte reports of this connection, so it gets the same lights, experimental,
+    // in RAM only: the startup effect and the timers it keeps are not saved over Bluetooth (`LogitechTask`).
+    DirectModel {
+        product_id: 0xB390,
+        name: "G515 LS TKL",
+        kind: DirectKind::Keyboard,
+        interface: -1,
+        connection: "Bluetooth connection",
+        typing: true,
+        bluetooth: true,
+        drive: true,
+    },
     // Issue #377 (Linux): interface 0 keyboard; interface 1 mouse, system and consumer collections; interface 2
     // only HID++ (ff00/0001 id 10, ff00/0002 id 11), so no typing shares it. The report of issue #476 (Windows) was
     // clean and answers the lighting features as the G915 X LS of issue #30 does behind its receiver, zone by zone, so
@@ -140,19 +158,6 @@ pub const DIRECT: &[DirectModel] = &[
         typing: false,
         bluetooth: false,
         drive: true,
-    },
-    // Issue #374 (Windows): interface 1 carries consumer keys (000c/0001) and both HID++ collections
-    // (ff43/0602 id 11, ff43/0604 id 12), the same layout as the G815 and PRO K/DA. Kept closed on Linux
-    // (`typing: true`) until a Linux descriptor confirms whether interface 1 carries keyboard input.
-    DirectModel {
-        product_id: 0xC335,
-        name: "G910",
-        kind: DirectKind::Keyboard,
-        interface: 1,
-        connection: "USB cable",
-        typing: true,
-        bluetooth: false,
-        drive: false,
     },
     // Older G keyboards on their USB cable, from OpenRGB's list of Logitech ids (GPL-2.0, facts only: at release 0.9 its
     // G810 and G910 controllers open them on interface 1, usage page ff43, as on the G910 of issue #374) and g810-led's
@@ -219,7 +224,7 @@ pub const DIRECT: &[DirectModel] = &[
         bluetooth: false,
         drive: false,
     },
-    // The first G910 (the G910 Orion Spark): its second id, after c335 above (g810-led and usb.ids list both).
+    // The first G910 (the G910 Orion Spark), beside c335, which has a driver (g810-led and usb.ids list both).
     DirectModel {
         product_id: 0xC32B,
         name: "G910 Orion Spark",
@@ -280,6 +285,19 @@ const CLOSED_ON_LINUX: &[DirectModel] = &[
     DirectModel {
         product_id: 0xC339,
         name: "PRO K/DA",
+        kind: DirectKind::Keyboard,
+        interface: 1,
+        connection: "USB cable",
+        typing: true,
+        bluetooth: false,
+        drive: false,
+    },
+    // Issue #374 (Windows): interface 1 carries consumer keys (000c/0001) and both HID++ collections (ff43/0602 id 11,
+    // ff43/0604 id 12), the same layout as the G815 and PRO K/DA. No Linux descriptor has shown yet whether it also
+    // carries typing, so it is taken to.
+    DirectModel {
+        product_id: 0xC335,
+        name: "G910",
         kind: DirectKind::Keyboard,
         interface: 1,
         connection: "USB cable",
@@ -572,9 +590,8 @@ mod tests {
         // Issue #377: Linux descriptor confirms G915 X interface 2 carries only HID++ (ff00), no typing.
         let g915x = find(0xC359).unwrap();
         assert_eq!((g915x.interface, g915x.typing, g915x.drive), (2, false, true));
-        // Issue #374: Windows report shows G910 HID++ (ff43) on interface 1; kept closed on Linux.
-        let g910 = find(0xC335).unwrap();
-        assert_eq!((g910.interface, g910.typing, g910.drive), (1, true, false));
+        // Issue #374: the G910 has the K/DA's driver now, and is closed on Linux as it is.
+        assert_eq!(find(0xC335).map(|m| (m.interface, m.typing)), cfg!(target_os = "linux").then_some((1, true)));
     }
 
     #[test]
@@ -626,7 +643,10 @@ mod tests {
     #[test]
     fn only_the_g815_the_g515_ls_tkl_and_the_g915_x_are_driven_every_other_direct_device_is_only_read() {
         let driven: Vec<&str> = DIRECT.iter().filter(|m| m.drive).map(|m| m.name).collect();
-        assert_eq!(driven, ["G815", "G515 LS TKL", "G915 X"]);
+        assert_eq!(driven, ["G815", "G515 LS TKL", "G515 LS TKL", "G915 X"]);
+        // Of the devices over Bluetooth, only the G515 (issue #504).
+        let over_bluetooth: Vec<u16> = DIRECT.iter().filter(|m| m.drive && m.bluetooth).map(|m| m.product_id).collect();
+        assert_eq!(over_bluetooth, [0xB390]);
         // The features the G915 X listed on its cable (issue #476): host mode through 0x8101, and no G keys (0x8010).
         let g915x = [
             0x0001, 0x0003, 0x0005, 0x0020, 0x0011, 0x8071, 0x8081, 0x1B10, 0x4523, 0x4540, 0x8040, 0x8101, 0x1B05,
@@ -842,6 +862,38 @@ mod tests {
         }
         // Nothing else gets through on this connection.
         assert!(dev.set_sensor_dpi(0, 1600).is_err());
+    }
+
+    #[test]
+    fn the_g515_over_bluetooth_is_driven_as_on_its_cable_and_stays_closed_on_linux() {
+        // Issues #496 and #504: the same name and lights as on the cable.
+        let model = find(0xB390).unwrap();
+        assert_eq!(
+            (model.name, model.kind, model.interface, model.typing, model.bluetooth, model.drive),
+            ("G515 LS TKL", DirectKind::Keyboard, -1, true, true, true)
+        );
+        assert_eq!(find(0xC355).map(|m| (m.name, m.drive)), Some((model.name, true)));
+        // The id the keyboard of issue #253 lists for itself over Bluetooth: nobody has connected one there.
+        assert!(find(0xB389).is_none());
+
+        // The report descriptors of the request, one per collection as Windows gives them.
+        let descriptors = [
+            "05010902a1010901a10085150509190129101500250175019510810205010930093116008026ff7f75109502810609381580257f750895018106050c0a38021580257f750895018106c0c0",
+            "05010906a1018518050719e029e71500250175019508810219042973150025017501957081021987298b15002501750195058102199029921500250175019503810205081901290515002501750195059102750395019103c0",
+            "050c0901a101850319012aff02150126ff02751095028100c0",
+            "0643ff0a0202a10185110902150026ff007508951381000902150026ff00750895139100c0",
+            "0647ff0901a10185f00901150026ff0075089504b102c0",
+        ];
+        let all = descriptors.concat();
+        let node = (0..all.len()).step_by(2).map(|i| u8::from_str_radix(&all[i..i + 2], 16).unwrap()).collect();
+        // On Linux one node holds the five, the typing among them.
+        assert!(
+            descriptor_lines(&[(-1, node)])[0]
+                .starts_with("interface -1: 0001/0002, 0001/0006 (keyboard), 000c/0001, ff43/0202, ff47/0001; hex")
+        );
+        assert!(model.carries_typing(true, false));
+        assert!(!model.carries_typing(false, false), "on Windows the HID++ collection has a path of its own");
+        assert!(long_collection(0xFF43, 0x0202) && !hidpp_collection(0xFF47));
     }
 
     #[test]

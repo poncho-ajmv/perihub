@@ -658,6 +658,20 @@ describe("the sections of the page", () => {
     expect(firstLevel().value).toBe(String(info.dpi.max));
   });
 
+  it("keeps to the values the mouse lists and, on profile format 10, to its number of levels (issue #490)", async () => {
+    const list = [100, 790, 800, 1000, 44000];
+    await open({ ...info, dpi: { min: 100, max: 44000, step: 0, list }, onboard: { ...info.onboard, profile_format: 10, sector_size: 255 } }, "dpi");
+    const knob = screen.getByRole("slider", { name: "DPI 1" }) as HTMLInputElement;
+    for (const [key, taken] of [["ArrowRight", 1000], ["ArrowLeft", 800], ["ArrowLeft", 790]] as const) {
+      await fireEvent.keyDown(knob, { key });
+      expect(firstLevel().value).toBe(String(taken));
+    }
+    expect(screen.queryByRole("button", { name: "+ Add level" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Remove level" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("levels-fixed")).toBeTruthy();
+    expect(screen.getByTestId("polling-both")).toBeTruthy();
+  });
+
   it("finds a function by its name, and a function dragged onto a button is its function", async () => {
     catalog();
     api.mouseState.mockImplementation(async () => {

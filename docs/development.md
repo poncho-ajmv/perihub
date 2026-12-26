@@ -86,9 +86,9 @@ crates/perihub-core     Rust library: protocols, effects, device detection, conf
   src/hidpp/            Logitech HID++ 2.0, LIGHTSPEED receivers, the onboard profile format and the list of mice
                         (see docs/protocols/logitech-onboard-profiles.md)
   src/g300.rs           Logitech G300 (feature reports; see docs/protocols/logitech-g300.md)
-  src/corsair/          Corsair mice, keyboards and receivers (see docs/protocols/corsair-bragi.md); the older K55 RGB is
-                        in src/peripheral/corsair_legacy.rs (docs/protocols/corsair-legacy.md), and the older SCIMITAR RGB
-                        in src/peripheral/corsair_legacy_mouse.rs (docs/protocols/corsair-legacy-mouse.md)
+  src/corsair/          Corsair mice, keyboards and receivers (see docs/protocols/corsair-bragi.md); the older K55 RGB
+                        and K70 RGB MK.2 are in src/peripheral/corsair_legacy.rs (docs/protocols/corsair-legacy.md), and
+                        the older SCIMITAR RGB in src/peripheral/corsair_legacy_mouse.rs (docs/protocols/corsair-legacy-mouse.md)
   src/kblayout.rs       keyboard layouts: what keyboards report, and the system's (see docs/protocols/keyboard-layouts.md)
   src/effects.rs        lighting effects rendered on the PC
   src/manager.rs        device hotplug
@@ -153,6 +153,8 @@ issue whose report confirmed it and the GitHub login of its author (`cargo xtask
 the interface shows it as tested, and `mouse::support` reads the formats from the same table.
 Two more tables of that file, edited by hand, list the models a tester saved to by radio, `BLUETOOTH` and `LIGHTSPEED`
 (only for a report whose save checks passed): they change what is said about that connection, not the safeguards.
+`FORMAT_10_CABLE` does the same for profile format 10 with the USB cable: `mouse::support` never counts that format as tested, so
+a report from another model with it is added there by hand.
 
 ```sh
 cargo xtask confirm 1532:00b7 --issue 40                 # a device of another brand, or a Corsair device

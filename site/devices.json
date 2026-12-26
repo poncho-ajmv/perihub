@@ -638,6 +638,20 @@
     {
       "family": "logitech-direct",
       "brand": "Logitech",
+      "name": "G515 LS TKL",
+      "kind": "keyboard",
+      "level": "experimental",
+      "page": "devices/logitech-g515-ls-tkl.html",
+      "usb_ids": [
+        "046d:b390"
+      ],
+      "linux": {
+        "kind": "closed"
+      }
+    },
+    {
+      "family": "logitech-direct",
+      "brand": "Logitech",
       "name": "G915 X",
       "kind": "keyboard",
       "level": "experimental",
@@ -648,20 +662,6 @@
       "linux": {
         "kind": "interface",
         "interface": 2
-      }
-    },
-    {
-      "family": "logitech-direct",
-      "brand": "Logitech",
-      "name": "G910",
-      "kind": "keyboard",
-      "level": "read_only",
-      "page": "devices/logitech-g910.html",
-      "usb_ids": [
-        "046d:c335"
-      ],
-      "linux": {
-        "kind": "closed"
       }
     },
     {
@@ -2195,7 +2195,7 @@
         "kind": "interface",
         "interface": 0
       },
-      "note": "DPI shown, not changed (separate X and Y); LED brightness kept as it is"
+      "note": "DPI shown, not changed (per-level colour); LED brightness kept as it is"
     },
     {
       "family": "asus",
@@ -2271,7 +2271,7 @@
         "kind": "interface",
         "interface": 0
       },
-      "note": "DPI shown, not changed (separate X and Y); LED brightness kept as it is"
+      "note": "DPI shown, not changed (per-level colour); LED brightness kept as it is"
     },
     {
       "family": "asus",
@@ -2287,7 +2287,7 @@
         "kind": "interface",
         "interface": 0
       },
-      "note": "no lighting; DPI shown, not changed (separate X and Y)"
+      "note": "no lighting; DPI shown, not changed (per-level colour)"
     },
     {
       "family": "asus",
@@ -2646,9 +2646,9 @@
         "0b05:1c57"
       ],
       "linux": {
-        "kind": "whole"
-      },
-      "note": "DPI shown, not changed (separate X and Y); LED brightness kept as it is"
+        "kind": "interface",
+        "interface": 0
+      }
     },
     {
       "family": "steelseries-mice",
@@ -4344,7 +4344,7 @@
       "brand": "Razer",
       "name": "Basilisk V3",
       "kind": "mouse",
-      "level": "experimental",
+      "level": "supported",
       "page": "devices/razer-basilisk-v3.html",
       "usb_ids": [
         "1532:0099"
@@ -4352,6 +4352,10 @@
       "linux": {
         "kind": "interface",
         "interface": 3
+      },
+      "confirmed_by": {
+        "login": "Freedomfox22",
+        "issue": 505
       },
       "note": "DPI up to 26000, polling rate; brightness of logo and scroll wheel; one colour, not saved"
     },
@@ -6230,6 +6234,20 @@
       }
     },
     {
+      "family": "logitech-pro-kda",
+      "brand": "Logitech",
+      "name": "G910",
+      "kind": "keyboard",
+      "level": "experimental",
+      "page": "devices/logitech-g910.html",
+      "usb_ids": [
+        "046d:c335"
+      ],
+      "linux": {
+        "kind": "closed"
+      }
+    },
+    {
       "family": "roccat",
       "brand": "Roccat",
       "name": "Kone Pure",
@@ -6456,6 +6474,21 @@
       }
     },
     {
+      "family": "k70-rgb-mk2",
+      "brand": "Corsair",
+      "name": "K70 RGB MK.2",
+      "kind": "keyboard",
+      "level": "read_only",
+      "page": "devices/corsair-k70-rgb-mk-2.html",
+      "usb_ids": [
+        "1b1c:1b49"
+      ],
+      "linux": {
+        "kind": "interface",
+        "interface": 1
+      }
+    },
+    {
       "family": "scimitar-rgb",
       "brand": "Corsair",
       "name": "SCIMITAR RGB",
@@ -6585,13 +6618,17 @@
       "brand": "EVision",
       "name": "RGB keyboard 320f 5000",
       "kind": "keyboard",
-      "level": "experimental",
+      "level": "supported",
       "page": "devices/evision-rgb-keyboard-320f-5000.html",
       "usb_ids": [
         "320f:5000"
       ],
       "linux": {
         "kind": "closed"
+      },
+      "confirmed_by": {
+        "login": "JakeMasterr",
+        "issue": 520
       }
     },
     {
@@ -6712,11 +6749,11 @@
     },
     {
       "family": "evision",
-      "brand": "EVision",
-      "name": "RGB keyboard 320f 511b",
+      "brand": "Redragon",
+      "name": "K708 Pro (on its cable)",
       "kind": "keyboard",
       "level": "read_only",
-      "page": "devices/evision-rgb-keyboard-320f-511b.html",
+      "page": "devices/redragon-k708-pro-on-its-cable.html",
       "usb_ids": [
         "320f:511b"
       ],
@@ -6726,11 +6763,11 @@
     },
     {
       "family": "evision",
-      "brand": "EVision",
-      "name": "RGB keyboard 320f 511c",
+      "brand": "Redragon",
+      "name": "K708 Pro (through its receiver)",
       "kind": "keyboard",
       "level": "read_only",
-      "page": "devices/evision-rgb-keyboard-320f-511c.html",
+      "page": "devices/redragon-k708-pro-through-its-receiver.html",
       "usb_ids": [
         "320f:511c"
       ],

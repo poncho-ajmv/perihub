@@ -2,7 +2,8 @@
   import { onDestroy } from "svelte";
   import { t } from "../lib/i18n/index.svelte";
   import { api, debounce, type MouseInfo, type ProfileSettings } from "../lib/api";
-  import { reportRateLabel } from "../lib/keys";
+  import { isFormat10, MAX_LEVELS, removeLevel, snapDpi, stepDpi } from "../lib/dpi";
+  import PollingRate from "../components/PollingRate.svelte";
   import Term from "../components/Term.svelte";
 
   interface Props {
@@ -18,19 +19,7 @@
   let { info, settings = $bindable(), onpreview, activeLevel = null, savedRateMs = null }: Props = $props();
 
   const caps = $derived(info.dpi);
-  const rateOptions = $derived.by(() => {
-    if (!info.report_rates_ms.length) return [];
-    const rates = new Set(info.report_rates_ms);
-    if (info.receiver && info.product_id === 0x4074 && rates.size === 1 && rates.has(8) && savedRateMs === 1) rates.add(1);
-    return [...rates].sort((a, b) => a - b);
-  });
-  const MAX_LEVELS = 5;
-
-  const snap = (value: number) => {
-    const step = caps.step || 1;
-    const snapped = Math.round((value - caps.min) / step) * step + caps.min;
-    return Math.min(caps.max, Math.max(caps.min, snapped));
-  };
+  const format10 = $derived(isFormat10(info));
 
   const preview = debounce((dpi: number) => {
     // Marked before sending, so that reverting also covers a preview on its way.
@@ -39,20 +28,13 @@
   }, 150);
 
   function setLevel(i: number, value: number) {
-    settings.dpi_levels[i] = snap(value);
+    settings.dpi_levels[i] = snapDpi(caps, value);
     preview(settings.dpi_levels[i]);
   }
 
   function addLevel(dpi = (settings.dpi_levels[settings.dpi_levels.length - 1] ?? 800) * 2) {
-    settings.dpi_levels.push(snap(dpi));
+    settings.dpi_levels.push(snapDpi(caps, dpi));
     picked = settings.dpi_levels.length - 1;
-  }
-
-  function removeLevel(i: number) {
-    settings.dpi_levels.splice(i, 1);
-    const n = settings.dpi_levels.length;
-    if (settings.default_dpi_index >= n) settings.default_dpi_index = n - 1;
-    if (settings.shift_dpi_index >= n) settings.shift_dpi_index = 0;
   }
 
   // The scale is even up to 4000, the values people actually use, over most of its length; the rest is squeezed after it.
@@ -78,13 +60,14 @@
     });
     return height;
   });
+  const fixed = $derived(format10 || settings.dpi_levels.length <= 1);
   const color = (i: number) => `var(--dpi-${(i % 5) + 1})`;
   /** The arrow keys move by the mouse's own step, whatever the place on the scale. */
   function onkey(e: KeyboardEvent, i: number) {
     const way = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
     if (!way) return;
     e.preventDefault();
-    setLevel(i, settings.dpi_levels[i] + way * (caps.step || 1));
+    setLevel(i, stepDpi(caps, settings.dpi_levels[i], way));
   }
   let picked = $state<number | null>(null);
   const shown = $derived(Math.min(picked ?? activeLevel ?? settings.default_dpi_index, settings.dpi_levels.length - 1));
@@ -103,10 +86,10 @@
   function grab(e: PointerEvent, i: number) {
     picked = i;
     const from = e.clientY;
-    const move = (m: PointerEvent) => (leaving = settings.dpi_levels.length > 1 && Math.abs(m.clientY - from) > 60 ? i : null);
+    const move = (m: PointerEvent) => (leaving = !fixed && Math.abs(m.clientY - from) > 60 ? i : null);
     const up = () => {
       release();
-      if (leaving !== null) removeLevel(leaving);
+      if (leaving !== null) removeLevel(settings, leaving);
       leaving = null;
     };
     release = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
@@ -130,36 +113,19 @@
         <span class="dot" class:sniper={isSniper(i)}></span><span class="speed">{dpi}</span><span class="used">{roles(i)}</span>
       </button>
     {/each}
-    {#if settings.dpi_levels.length < MAX_LEVELS}
+    {#if !format10 && settings.dpi_levels.length < MAX_LEVELS}
       <button class="line add" onclick={() => addLevel()}>{t("mouse.perf.add")}</button>
     {/if}
   </div>
 </section>
 <section>
-  <h2><Term term="polling">{t("mouse.perf.pollingRate")}</Term></h2>
-    {#if typeof info.bluetooth === "number"}
-      <div class="notice info" data-testid="polling-bluetooth">{t("mouse.perf.pollingBluetooth")}</div>
-    {/if}
-    {#if rateOptions.length > 0}
-      <div class="segmented mono">
-        {#each rateOptions as ms (ms)}
-          <button class:active={settings.report_rate_ms === ms} onclick={() => (settings.report_rate_ms = ms)}>
-            {reportRateLabel(ms)}
-          </button>
-        {/each}
-      </div>
-    {:else}
-      <div class="notice info">
-        {t("mouse.perf.pollingFixed")}
-        {#if settings.report_rate_hz}{t("mouse.perf.pollingUses", { hz: settings.report_rate_hz })}{/if}
-      </div>
-    {/if}
+  <PollingRate {info} bind:settings {savedRateMs} />
 </section>
 </div>
 
 <div class="stage">
   <div class="scale" style:--knob="{KNOB}px">
-    <button class="track" tabindex="-1" aria-hidden="true" disabled={settings.dpi_levels.length >= MAX_LEVELS} onclick={addAt}></button>
+    <button class="track" tabindex="-1" aria-hidden="true" disabled={format10 || settings.dpi_levels.length >= MAX_LEVELS} onclick={addAt}></button>
     {#each marks as n (n)}<span class="mark" style:--x={toScale(n)}></span>{/each}
     {#each ticks as n (n)}<span class="tick mono" style:--x={toScale(n)}>{n}</span>{/each}
     {#each settings.dpi_levels as dpi, i (i)}
@@ -173,7 +139,7 @@
         oninput={(e) => setLevel(i, fromScale(Number(e.currentTarget.value)))} />
     {/each}
   </div>
-  <p class="muted hint">{t("mouse.perf.scale")}</p>
+  <p class="muted hint" data-testid={format10 ? "levels-fixed" : undefined}>{t(format10 ? "mouse.perf.levelsFixed" : "mouse.perf.scale")}</p>
   <div class="switches" style:--c={color(shown)}>
     <div class="segmented">
       <button class:active={shown === settings.default_dpi_index} aria-pressed={shown === settings.default_dpi_index} onclick={() => (settings.default_dpi_index = shown)}>{t("mouse.perf.default")}</button>
@@ -181,15 +147,13 @@
         <button class:active={isSniper(shown)} aria-pressed={isSniper(shown)} onclick={() => (settings.shift_dpi_index = shown)}><span class="dot sniper"></span>{t("mouse.perf.sniper")}</button>
       {/if}
     </div>
-    <div class="segmented"><button disabled={settings.dpi_levels.length <= 1} onclick={() => removeLevel(shown)}>{t("mouse.perf.remove")}</button></div>
+    <div class="segmented"><button disabled={fixed} onclick={() => removeLevel(settings, shown)}>{t("mouse.perf.remove")}</button></div>
   </div>
 </div>
 </div>
 
 <style>
   .mono { font-variant-numeric: tabular-nums; }
-  .segmented { align-self: stretch; }
-  .side .segmented button { flex: 1; padding-inline: 4px; }
 
   .dot { display: inline-block; flex: none; width: 12px; height: 12px; margin: 0 4px 0 2px; border-radius: 50%; background: var(--c); }
   .dot.sniper { border-radius: 2px; transform: rotate(45deg) scale(.9); }

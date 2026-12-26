@@ -473,6 +473,9 @@ export interface MouseInfo {
   bluetooth_confirmed?: boolean;
   /** A tester saved to this model through a LIGHTSPEED receiver: it changes what is said, not the safeguards. */
   receiver_confirmed?: boolean;
+  /** Memory format 10 (issue #490), on a model a tester saved to with its USB cable: it changes what is said, not the
+   * safeguards. Also set through a receiver, where the mouse is only read. */
+  cable_confirmed?: boolean;
   /** Which receiver and slot, for test reports. */
   link: ReceiverLink | null;
   /** Another program left the mouse under software control. */
@@ -1294,6 +1297,13 @@ export interface PeripheralInfo {
   transcript?: string;
   /** A keyboard's physical layout, when its protocol has a read for it. */
   layout?: DeviceLayout | null;
+  /** Sending a setting takes the device over, and it could stop typing meanwhile: the page asks for the No warranty
+   * box first, and then whether it still works. */
+  takes_over?: boolean;
+  /** PeriHub has taken the device over and not given it back. */
+  taken_over?: boolean;
+  /** PeriHub has just taken the device over, and gives it back in seconds unless the user keeps it. */
+  on_trial?: boolean;
 }
 
 export interface CorsairInfo {
@@ -1614,6 +1624,8 @@ export const api = {
   /** The mouse still works: the core stops counting down to give it back. */
   corsairKeepLighting: (productId: number) =>
     invoke<boolean>("corsair_keep_lighting", { productId }),
+  /** Programs running now that drive Corsair devices, such as "Corsair iCUE": the lighting is refused while one runs. */
+  corsairOtherPrograms: () => invoke<string[]>("corsair_other_programs"),
   /** Keeps an experimental save: the core stops counting down to undo it. */
   keepChanges: () => invoke<boolean>("mouse_keep_changes"),
   /** Puts back the mouse memory saved before the last write. */

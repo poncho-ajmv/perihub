@@ -194,10 +194,14 @@ impl BragiDevice {
     }
 
     /// Every request and answer since the device was opened or since the last call, as a
-    /// transcript (`docs/replay.md`), with the receiver channel. Nothing PeriHub reads from a
-    /// Corsair device tells the unit apart: no serial number is asked for.
+    /// transcript (`docs/replay.md`), with the receiver channel. Trailing bytes after byte 13 of a
+    /// receiver's `0x36` channel answer carry a per-unit identifier on SLIPSTREAM receivers (issue
+    /// #519) and are masked as `xx`.
     pub fn transcript(&mut self, device: crate::replay::Device) -> crate::replay::Transcript {
-        let events = self.tape.take();
+        let mut events = self.tape.take();
+        let private =
+            [crate::replay::Private { request: &[MARKER, command::GET, property::CHANNELS], at: 0, answer: 14..64 }];
+        crate::replay::anonymize(&mut events, &private);
         let family = crate::replay::Family::CorsairBragi;
         let mut transcript =
             crate::replay::Transcript::recorded(device, family, events, &crate::replay::Classifier::Bragi);
@@ -331,7 +335,7 @@ impl BragiDevice {
         }
         match reply[2] {
             STATUS_OK => Ok(()),
-            status => Err(Error::Protocol(format!("opening the lighting failed with status {status:#04x}"))),
+            status => Err(Error::Protocol(format!("it refused to open its lighting (status {status:#04x})"))),
         }
     }
 

@@ -87,14 +87,14 @@ pub enum Protocol {
     Asus(asus::Params),
     AttackShark,
     CoolerMaster(coolermaster::Params),
-    CorsairLegacy,
+    CorsairLegacy(corsair_legacy::Params),
     CorsairLegacyMouse(corsair_legacy_mouse::Params),
     Evga(evga::Params),
     Evision(evision::Params),
     LogitechG213,
     LogitechG600,
     LogitechHidpp10(logitech_hidpp10::Params),
-    LogitechProKda,
+    LogitechProKda(&'static logitech_pro_kda::Board),
     Mchose,
     Nordic(nordic::Params),
     Pulsar(pulsar::Params),
@@ -173,7 +173,7 @@ pub fn opened_on_linux(model: &Model) -> bool {
         Protocol::Wraith(_)
         | Protocol::Evision(_)
         | Protocol::LogitechG213
-        | Protocol::LogitechProKda
+        | Protocol::LogitechProKda(_)
         | Protocol::SinowealthKeyboard
         | Protocol::SinowealthReceiver
         | Protocol::Mchose
@@ -489,6 +489,13 @@ pub struct PeripheralInfo {
     /// end (one entry per id): what game lighting uses to know what to send again to give a device back, and what
     /// the save test of Test my device sends again to put a keyboard's lighting back (saveTest.ts).
     pub blind_order: Vec<&'static str>,
+    /// Sending a setting takes the device over, and it could stop typing meanwhile (see `task::Driver::takes_over`): the
+    /// page asks for the No warranty box first, and then whether it still works.
+    pub takes_over: bool,
+    /// PeriHub has taken the device over and not given it back.
+    pub taken_over: bool,
+    /// PeriHub has just taken the device over, and gives it back in seconds unless the user keeps it.
+    pub on_trial: bool,
 }
 
 /// The HID calls the drivers use: a device, or a simulated one in the tests.
@@ -658,10 +665,16 @@ impl Io {
 
     /// Drops the input reports left waiting.
     pub fn drain(&mut self) {
+        self.drain_seeing(|_| ());
+    }
+
+    /// Like [`Io::drain`], and gives each report it drops to `seen`.
+    pub fn drain_seeing(&mut self, mut seen: impl FnMut(&[u8])) {
         let mut scratch = [0u8; 256];
         for _ in 0..64 {
-            if !matches!(self.hid.read_timeout(&mut scratch, 0), Ok(n) if n > 0) {
-                break;
+            match self.hid.read_timeout(&mut scratch, 0) {
+                Ok(n) if n > 0 => seen(&scratch[..n]),
+                _ => break,
             }
         }
     }

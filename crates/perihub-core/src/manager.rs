@@ -211,6 +211,15 @@ fn sha256(data: &[u8]) -> [u8; 32] {
     sha2::Sha256::digest(data).into()
 }
 
+/// The collection with the usage page `model`'s driver talks to. The Corsair devices of the older protocol have the same
+/// usage page on interface 0, which carries their own events (and a mouse's answers, see `corsair_answers`; on a
+/// keyboard also what is typed), and on interface 1, where they are asked: only the second is the driver's.
+fn driver_collection(model: &peripheral::Model, usage_page: u16, interface: i32) -> bool {
+    model.usage_page == Some(usage_page)
+        && (!matches!(model.protocol, Protocol::CorsairLegacy(_) | Protocol::CorsairLegacyMouse(_))
+            || model.interface == Some(interface))
+}
+
 /// The configuration collection of each device of another brand PeriHub knows, one per device: the
 /// one with the usage page its driver talks to, or else the interface a source names. Devices of a
 /// brand PeriHub has no driver for, and models missing from the tables, are never opened.
@@ -226,11 +235,7 @@ fn peripheral_collections(devices: &[DeviceInfo]) -> Vec<(DeviceInfo, &'static p
         for d in ordered.iter().copied() {
             let Some(model) = peripheral::find(d.vendor_id(), d.product_id()) else { continue };
             let matches = if by_usage {
-                // The Corsair mouse of the older protocol has the same usage page on interface 0, where it answers
-                // (see `corsair_answers`), and on interface 1, where it is asked: only the second is its own.
-                model.usage_page == Some(d.usage_page())
-                    && (!matches!(model.protocol, Protocol::CorsairLegacyMouse(_))
-                        || model.interface == Some(d.interface_number()))
+                driver_collection(model, d.usage_page(), d.interface_number())
             } else {
                 model.interface == Some(d.interface_number())
             };
@@ -272,7 +277,7 @@ fn hidpp_keyboard_collection<'a>(
                 Protocol::LogitechG213 => {
                     long && peripheral::logitech_g213::is_command_collection(d.usage_page(), d.usage())
                 }
-                Protocol::LogitechProKda => {
+                Protocol::LogitechProKda(_) => {
                     peripheral::logitech_pro_kda::is_collection(d.usage_page(), d.usage(), long)
                 }
                 _ => false,
@@ -2178,6 +2183,29 @@ impl Manager {
         self.slots.lock_recover().serials.get(&connection).cloned()
     }
 
+    /// Gives every device of another brand that PeriHub has taken over (the lighting of the older Corsair keyboards) back to its
+    /// own settings (tray menu, read-only mode, quitting PeriHub, installing an update).
+    pub fn release_peripherals(&self) {
+        let workers: Vec<_> = self
+            .slots
+            .lock_recover()
+            .peripherals
+            .iter()
+            .filter(|(_, _, info)| info.takes_over)
+            .map(|(_, w, _)| w.clone())
+            .collect();
+        for worker in workers {
+            worker.settle(RELEASE_SETTLE);
+            let given_back = worker.call(|p| {
+                p.give_back();
+                Ok(p.info.clone())
+            });
+            if let Ok(info) = given_back {
+                self.peripheral_changed(&info);
+            }
+        }
+    }
+
     /// Keeps the status in step with what a device of another brand shows after a change.
     pub fn peripheral_changed(&self, info: &PeripheralInfo) {
         let mut slots = self.slots.lock_recover();
@@ -2209,7 +2237,7 @@ impl Manager {
         // The G213 and the PRO K/DA are opened by their collection of HID++ long reports, and not at all where there
         // is none.
         found.retain_mut(|(d, model)| {
-            if !matches!(model.protocol, Protocol::LogitechG213 | Protocol::LogitechProKda) {
+            if !matches!(model.protocol, Protocol::LogitechG213 | Protocol::LogitechProKda(_)) {
                 return true;
             }
             match hidpp_keyboard_collection(&devices, d, model, true) {
@@ -2320,7 +2348,7 @@ impl Manager {
                         hidpp10_collection(&devices, &device, 1).filter(|d| d.path() != device.path())
                     }
                     // Its colours per key go out as very long reports, on a collection of their own on Windows.
-                    Protocol::LogitechProKda => {
+                    Protocol::LogitechProKda(_) => {
                         hidpp_keyboard_collection(&devices, &device, model, false).filter(|d| d.path() != device.path())
                     }
                     // It answers on its first interface, not on the one it is asked on.
@@ -2386,6 +2414,12 @@ impl Manager {
             }
         }
         let mut slots = self.slots.lock_recover();
+        let watch: Vec<_> = slots
+            .peripherals
+            .iter()
+            .filter(|(_, _, info)| info.takes_over && (info.taken_over || !info.editable))
+            .map(|(_, w, _)| w.clone())
+            .collect();
         slots.qmk_denied.retain(|path| keyboards.iter().any(|(p, _)| p == path));
         let keyboards: Vec<QmkKeyboard> = keyboards
             .into_iter()
@@ -2398,6 +2432,23 @@ impl Manager {
         if slots.qmk != keyboards {
             slots.qmk = keyboards;
             changed = true;
+        }
+        drop(slots);
+        // Keep status and tray menu in step when a keyboard's background tick gives it back (timeout or iCUE starting)
+        // or finishes a late cold-boot identification.
+        for worker in watch {
+            if let Ok(latest) = worker.call(|p| Ok(p.info.clone())) {
+                let mut slots = self.slots.lock_recover();
+                if let Some((_, _, current)) = slots.peripherals.iter_mut().find(|(_, _, i)| i.key == latest.key)
+                    && (current.taken_over != latest.taken_over
+                        || current.on_trial != latest.on_trial
+                        || current.editable != latest.editable
+                        || current.firmware != latest.firmware)
+                {
+                    *current = latest;
+                    changed = true;
+                }
+            }
         }
         changed
     }
@@ -2419,6 +2470,34 @@ impl Manager {
         if let Some((_, _, current)) = slots.corsair.iter_mut().find(|(_, _, i)| i.product_id == info.product_id) {
             *current = info.clone();
         }
+    }
+
+    /// Keeps `slots.corsair` in step when a Corsair thread gives the device back in the background
+    /// (confirmation timeout or another Corsair program starting). Returns `true` if any cached
+    /// status changed.
+    fn sync_corsair_status(&self) -> bool {
+        let watch: Vec<_> = self
+            .slots
+            .lock_recover()
+            .corsair
+            .iter()
+            .filter(|(_, _, info)| info.lighting.is_some())
+            .map(|(_, w, info)| (w.id(), w.clone(), info.lighting))
+            .collect();
+        let mut changed = false;
+        for (id, worker, before) in watch {
+            if let Ok(latest) = worker.call(|m| Ok(m.info())) {
+                let mut slots = self.slots.lock_recover();
+                if let Some((_, _, current)) = slots.corsair.iter_mut().find(|(_, w, _)| w.id() == id)
+                    && current.lighting == before
+                    && current.lighting != latest.lighting
+                {
+                    *current = latest;
+                    changed = true;
+                }
+            }
+        }
+        changed
     }
 
     /// Opens new Corsair devices and forgets the ones that went away. Returns `true` if the
@@ -2499,6 +2578,7 @@ impl Manager {
                 }
             }
         }
+        changed |= self.sync_corsair_status();
         changed
     }
 
@@ -2737,6 +2817,21 @@ mod tests {
         assert_eq!(take_collection_pair(vec!["both"], 0, None), ("both", None));
     }
 
+    /// A Corsair K70 RGB MK.2 (issue #491) and a K55 RGB (#255) list usage page ffc2 on both interfaces: the one that also
+    /// carries typing comes first and must not be taken for the control interface.
+    #[test]
+    fn an_older_corsair_device_is_asked_on_its_control_interface_not_on_the_first_one() {
+        for product in [0x1B49, 0x1B3D, 0x1B1E, 0x1B3C] {
+            let model = peripheral::find(0x1B1C, product).unwrap();
+            assert!(!driver_collection(model, 0xFFC2, 0), "{}", model.name);
+            assert!(driver_collection(model, 0xFFC2, 1), "{}", model.name);
+            assert!(!driver_collection(model, 0x0001, 1), "{}", model.name);
+        }
+        // The other drivers go by the usage page alone.
+        let wraith = peripheral::models().find(|m| m.usage_page.is_some() && m.vendor_id != 0x1B1C).unwrap();
+        assert!(driver_collection(wraith, wraith.usage_page.unwrap(), 7));
+    }
+
     /// Issue #124: the detection pinged the slot of the open mouse every ten seconds, from its own connection,
     /// over whatever the mouse's thread was sending it. The slot of a device PeriHub has open is not pinged.
     #[test]
@@ -2923,10 +3018,15 @@ mod tests {
         assert!(!direct_hidpp_node(m650l, -1, 0x0001, false));
         assert!(direct_hidpp_node(m650l, -1, 0x0001, true));
 
-        let mx_keys_mini = direct::find(0xB369).unwrap();
-        assert!(direct_hidpp_node(mx_keys_mini, -1, 0xFF43, false));
-        assert!(!direct_hidpp_node(mx_keys_mini, -1, 0x0001, false));
-        assert!(!direct_hidpp_node(mx_keys_mini, -1, 0x0001, true));
+        // The MX Keys Mini (issue #181) and the G515 LS TKL (issue #496), which also lists ff47/0001.
+        for id in [0xB369, 0xB390] {
+            let keyboard = direct::find(id).unwrap();
+            assert!(direct_hidpp_node(keyboard, -1, 0xFF43, false), "{id:04x}");
+            for page in [0x0001, 0x000C, 0xFF47] {
+                assert!(!direct_hidpp_node(keyboard, -1, page, false), "{id:04x} {page:04x}");
+                assert!(!direct_hidpp_node(keyboard, -1, page, true), "{id:04x} {page:04x}");
+            }
+        }
     }
 
     #[test]
@@ -3050,5 +3150,68 @@ mod tests {
         }));
         assert!(slots.lock().is_err(), "the panic poisoned the lock");
         assert!(slots.lock_recover().scanned);
+    }
+
+    #[test]
+    fn corsair_background_release_updates_cached_status_and_reports_change() {
+        #[derive(Clone, Default)]
+        struct FakeBragi {
+            sent: Arc<Mutex<Vec<Vec<u8>>>>,
+        }
+        impl crate::hidpp::Transport for FakeBragi {
+            fn write(&self, data: &[u8]) -> Result<()> {
+                self.sent.lock().unwrap().push(data[1..].to_vec());
+                Ok(())
+            }
+            fn read_timeout(&self, buf: &mut [u8], _millis: i32) -> Result<usize> {
+                let last = self.sent.lock().unwrap().last().unwrap().clone();
+                buf.fill(0);
+                buf[1] = last[1];
+                if last[1] == 0x02 {
+                    let value: [u8; 4] = match last[2] {
+                        0x03 => [1, 0, 0, 0],
+                        0x01 => [4, 0, 0, 0],
+                        0x21 => [0xB0, 0x04, 0, 0],
+                        _ => [5, 6, 25, 0],
+                    };
+                    buf[3..7].copy_from_slice(&value);
+                }
+                Ok(64)
+            }
+        }
+        let model = corsair::models::find(0x1BF1).unwrap();
+        let task = CorsairTask::open(BragiDevice::new(FakeBragi::default(), model.packet), model).unwrap();
+        let info = task.info();
+        let worker = Worker::spawn("perihub-corsair-test", task);
+        let mut slots = Slots::default();
+        slots.corsair.push((CString::new("corsair-m75").unwrap(), worker.clone(), info));
+        let manager = Manager::with_slots_for_test(slots);
+
+        let blue = crate::color::Rgb { r: 0, g: 0, b: 255 };
+        let on = worker.call(move |m| m.set_lighting(blue)).unwrap();
+        manager.corsair_changed(&on);
+        assert_eq!(manager.status().corsair[0].lighting, Some(blue));
+        assert!(!manager.sync_corsair_status(), "still active: no status change");
+
+        // Confirmation timeout runs inside the worker thread's tick() and switches back to hardware mode.
+        worker
+            .call(|m| {
+                m.expire_confirmation_for_test();
+                Ok(())
+            })
+            .unwrap();
+        // Before polling syncs, the cached status still reports blue (issue #519).
+        assert_eq!(manager.status().corsair[0].lighting, Some(blue));
+        assert!(manager.sync_corsair_status(), "background release must be reported as a status change");
+        assert_eq!(manager.status().corsair[0].lighting, None);
+        assert!(!manager.sync_corsair_status(), "already synced: no second change");
+
+        // Confirmed lighting stays on across syncs.
+        let on = worker.call(move |m| m.set_lighting(blue)).unwrap();
+        manager.corsair_changed(&on);
+        assert!(worker.call(|m| Ok(m.keep_lighting())).unwrap());
+        assert!(!manager.sync_corsair_status());
+        assert_eq!(manager.status().corsair[0].lighting, Some(blue));
+        let _ = worker.call(|m| m.close());
     }
 }

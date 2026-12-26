@@ -48,8 +48,6 @@ export function sizeFromUsages(usages: readonly number[]): FormFactor | null {
 const NAME_RULES: [RegExp, FormFactor][] = [
   [/\bmx keys mini\b/, "75"],
   [/\bblackwidow v[34] mini\b|\bk65 pro mini\b|(^|\s)65%|\b68\b/, "65"],
-  // EVision ids of a Redragon K708 Pro, a 75% board (its owner, issue #429): cable and dongle.
-  [/\bkeyboard 320f 511[bc]\b/, "75"],
   // Keychron names its boards by line and number, the same size for each number of the Q and V lines.
   [/\bkeychron [qv]4\b|\bkeychron k12\b/, "60"],
   [/\bkeychron ([qv]2|k6|k7)\b/, "65"],
@@ -57,7 +55,8 @@ const NAME_RULES: [RegExp, FormFactor][] = [
   [/\bkeychron ([qv]3|k1|k8)\b/, "tkl"],
   [/\bkeychron ([qv]5|k4)\b|(^|\s)9[68]%|\b1800\b/, "96"],
   [/\bkeychron ([qv]6|k5|k10)\b|(^|\s)100%|\bfull.?size\b/, "100"],
-  [/(^|\s)75%|\bmakr 75\b|\bg316 x 75\b|\bk65 plus\b|\bjoro\b/, "75"],
+  // The Redragon K708 Pro is a 75% board (its owner, issue #429).
+  [/(^|\s)75%|\bmakr 75\b|\bg316 x 75\b|\bk65 plus\b|\bjoro\b|\bk708 pro\b/, "75"],
   [/(^|\s)60%|\bmini\b|\bw60\b/, "60"],
   [/\btkl\b|tenkeyless|\btk\b|tournament edition|\bpro k\/da\b|\bpro x rapid\b|\bblackwidow lite\b|\bg pro\b/, "tkl"],
 ];

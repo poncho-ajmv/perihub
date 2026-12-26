@@ -415,6 +415,7 @@ fn main() {
             commands::corsair_set_lighting,
             commands::corsair_lighting_off,
             commands::corsair_keep_lighting,
+            commands::corsair_other_programs,
             commands::profiles_get,
             commands::profiles_set,
             commands::profiles_setup_focus,
@@ -492,6 +493,8 @@ fn main() {
             RunEvent::Exit => {
                 if let Some(state) = app.try_state::<AppState>() {
                     state.game_lighting.shutdown();
+                    // Nothing left to do after Quit, which did it already: this is for an exit the system asked for.
+                    state.manager.release_peripherals();
                 }
                 perihub_core::focus::stop();
                 perihub_core::quick::stop();

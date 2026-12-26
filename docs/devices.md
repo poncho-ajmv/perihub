@@ -62,8 +62,9 @@ These mice speak Logitech's HID++ 2.0 protocol. The list comes from
 - **Logitech G502 HERO** (`046d:c08b`): ✅ supported.
 - **Logitech G502 X Wireless** (`046d:c098`): ✅ supported with the USB cable on its tested memory format
   (format 3 in 255-byte sectors, [issue #15](https://github.com/hex-dump/perihub/issues/15)). A firmware
-  update that moves to an untested memory format (such as profile format 10 on newer 44K firmware) stays read-only
-  until that format is added.
+  update can move it to an untested memory format, such as profile format 10 on newer 44K firmware
+  ([issue #125](https://github.com/hex-dump/perihub/issues/125)): it is then 🧪 experimental with the cable and
+  read-only through its receiver.
 - **Every other mouse below**: the level depends on the format of the mouse's onboard memory,
   which PeriHub reads from the mouse every time it connects. Many models share a format, and the
   same model can change format with a firmware update, so the level is not fixed per model:
@@ -74,10 +75,15 @@ These mice speak Logitech's HID++ 2.0 protocol. The list comes from
     [protocols/logitech-onboard-profiles.md](protocols/logitech-onboard-profiles.md)): you can save at your own risk with the USB cable. Before the first save to that
     mouse PeriHub asks you to tick a **No warranty** box, and each save is undone after 15 seconds
     unless you keep it. Enabling or disabling profiles stays off.
+    Format 10 (a G502 X PLUS or G502 X Wireless with newer firmware,
+    [issue #490](https://github.com/hex-dump/perihub/issues/490)) is one of these in 255-byte sectors only: its
+    layout is that of format 5 with a few more fields. A tester saved DPI levels and the polling rate to a G502 X PLUS with
+    its cable, and both stayed, so PeriHub calls that model confirmed with the cable. The box and the undo stay, because buttons,
+    macros, lighting and the G502 X Wireless have no report yet, and through a receiver this format is only read.
   - 👁 **any other format**: read-only.
 
   The test report shows the format of your mouse, and one report makes a format tested for every
-  mouse that uses it.
+  mouse that uses it (except format 10, see above).
 - **A mouse nothing was ever saved to** has no profile list of its own and uses its factory
   profiles: PeriHub shows those. With a tested format the first save creates the list, with a copy
   of the factory profiles. With an untested one PeriHub does not create it: save a profile once
@@ -287,12 +293,12 @@ kept was undone. No G300 has been tried on Linux yet. Something does not work on
 
 ## Logitech devices on their own connection
 
-👁 Read-only (🧪 experimental for the G815, the G515 LS TKL and the G915 X, below): Logitech devices with HID++ 2.0 on a connection of their own, without a receiver (a USB cable, or
+👁 Read-only (🧪 experimental for the G815, the G515 LS TKL on its cable and the G915 X, below): Logitech devices with HID++ 2.0 on a connection of their own, without a receiver (a USB cable, or
 Bluetooth Low Energy), whose HID++ collections use the newer vendor usage page `ff43`
 ([how PeriHub finds them](protocols/logitech-usb-hidpp.md)). Owners have sent reports of what PeriHub reads on some of them; no change has been tried yet.
 Each gets the page of a device PeriHub knows by its features: its name, firmware, the features it
 lists, its battery if it has one, its backlight and the computers it can switch between (Easy-Switch) if it
-reports them, and the lighting it reports (zones and effects, brightness, who drives the lights). Nothing is changed, not even in RAM (but for the G815, the G515 LS TKL and the G915 X): the DPI and **Drive the lights** are not
+reports them, and the lighting it reports (zones and effects, brightness, who drives the lights). Nothing is changed, not even in RAM (but for the G815, the G515 LS TKL on its cable and the G915 X): the DPI and **Drive the lights** are not
 offered, and the connection refuses anything but reads. The test report has every answer as it came.
 
 - **PRO K/DA** keyboard ([issue #40](https://github.com/hex-dump/perihub/issues/40)): it was read this way until it got a page of its own, below ([Logitech PRO K/DA](#logitech-pro-kda)).
@@ -311,6 +317,15 @@ offered, and the connection refuses anything but reads. The test report has ever
   lights driven behind its LIGHTSPEED receiver ([issue #253](https://github.com/hex-dump/perihub/issues/253)), by the
   features it lists, and gets the same on its cable, behind the **No warranty** box. No report from its cable yet: kept
   closed on Linux until a descriptor shows what interface 1 carries.
+- **G515 LS TKL** keyboard over Bluetooth (`046d:b390`, [issue #496](https://github.com/hex-dump/perihub/issues/496),
+  [issue #504](https://github.com/hex-dump/perihub/issues/504)): 🧪 experimental, on Windows only, RAM-only lighting. Its
+  HID++ collection (`ff43/0202`, 20-byte report `11` only) has a path of its own on Windows; on Linux one device node also
+  holds the typing, so it is left closed. The clean test report in #504 shows the same lighting features, zone, effects and
+  95 keys as behind the LIGHTSPEED receiver (#253), and lists `b390`, `40b4` and `c355` as its own ids (whereas #253 listed
+  `b389` instead of `b390`). PeriHub drives its lights in RAM behind the **No warranty** box, and gives them back when it
+  stops; the startup/shutdown effects and light timers are not saved over Bluetooth. No change has been tried over
+  Bluetooth yet ([protocols/logitech-usb-hidpp.md](protocols/logitech-usb-hidpp.md),
+  [protocols/logitech-keyboard-lighting.md](protocols/logitech-keyboard-lighting.md)).
 - **G915 X** keyboard on its cable (`046d:c359`, [issue #377](https://github.com/hex-dump/perihub/issues/377),
   [issue #476](https://github.com/hex-dump/perihub/issues/476)): 🧪 experimental. An owner's report from Windows confirmed
   its name, firmware and brightness, and its lighting answers are those of the G915 X LS, so PeriHub can drive its lights
@@ -340,9 +355,8 @@ offered, and the connection refuses anything but reads. The test report has ever
 | G316 X 75 | `046d:c36a` | interface 2 | 👁 Read-only |
 | MX Keys Mini | `046d:b369` | — | 👁 Read-only |
 | G815 | `046d:c33f` | — | 🧪 Experimental |
-| G515 LS TKL | `046d:c355` | — | 🧪 Experimental |
+| G515 LS TKL | `046d:c355`, `046d:b390` | — | 🧪 Experimental |
 | G915 X | `046d:c359` | interface 2 | 🧪 Experimental |
-| G910 | `046d:c335` | — | 👁 Read-only |
 | G512 | `046d:c342` | — | 👁 Read-only |
 | G512 RGB | `046d:c33c` | — | 👁 Read-only |
 | G610 Orion | `046d:c333`, `046d:c338` | — | 👁 Read-only |
@@ -365,6 +379,9 @@ HARPOON, DARK CORE RGB PRO and IRONCLAW receivers; not yet the Slipstream V2). T
   anything fails. Nothing is written to its memory.
 - **K70 MAX** (`1b1c:1bc0`): the experimental lighting uses the resource and data format this keyboard has
   (it refused the one the other models use, issues #449 and #450). Not tried on a real one with PeriHub yet.
+- **K70 PRO TKL** (`1b1c:2b14`): the same, for the same reason (issue #508). PeriHub lights the keys and the iCUE
+  button, and leaves the game mode button dark: the longer data that lights it hung a keyboard in another project's test. Not
+  tried on a real one with PeriHub yet.
 - **K60 RGB PRO TKL** (`1b1c:1bc7`, and the white one `1bed`): 👁 read-only, from the lists of OpenRGB and ckb-next. Its
   lighting stays closed until a tester confirms a keyboard of this generation.
 - With more than one device on the same receiver, PeriHub shows the first one only, for now.
@@ -391,8 +408,8 @@ K70 RGB TKL, K70 RGB TKL CS, K95 RGB PLATINUM XT, K100 RGB, K100 AIR WIRELESS, M
 <!-- end generated -->
 
 USB IDs, packet sizes and LED counts are in [protocols/corsair-bragi.md](protocols/corsair-bragi.md).
-Older Corsair devices (K70 RGB MK.2, K95 RGB PLATINUM, M65 RGB ELITE and others) speak an older
-protocol and are not recognized, except the K55 RGB, the SCIMITAR RGB and the HARPOON RGB below.
+Older Corsair devices (K95 RGB PLATINUM, K70 LUX RGB, M65 RGB ELITE and others) speak an older protocol and are not
+recognized, except the K55 RGB, the K70 RGB MK.2, the SCIMITAR RGB and the HARPOON RGB below.
 
 ### Corsair K55 RGB (older protocol)
 
@@ -418,6 +435,27 @@ The K55 RGB (`1b1c:1b3d`) speaks Corsair's older protocol, described in
 | Keyboard | USB ID | Opened on Linux |
 |---|---|---|
 | K55 RGB | `1b1c:1b3d` | interface 1 |
+<!-- end generated -->
+
+### Corsair K70 RGB MK.2 (older protocol)
+
+👁 Read-only: nobody has tried PeriHub on one yet ([issue #491](https://github.com/hex-dump/perihub/issues/491)).
+The K70 RGB MK.2 (`1b1c:1b49`) speaks the same older protocol as the K55 RGB, described in
+[protocols/corsair-legacy.md](protocols/corsair-legacy.md) from facts in
+[ckb-next](https://github.com/ckb-next/ckb-next) and [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)
+(GPL: no code was copied) and from the HID descriptor of the request.
+
+- PeriHub reads the identification: firmware, bootloader, polling rate and physical layout. That is the only command it
+  sends. Just after the keyboard is plugged in it may not answer for some seconds: the page says so and fills in by itself.
+- **Left out**: the lighting (per key), the polling rate, the profiles stored in the keyboard, key remapping and macros. Nobody has
+  confirmed a keyboard of this protocol yet, and the sources give no way to read any of them back; the reasons are in
+  the protocol page.
+- PeriHub opens only interface 1 (usage page `ffc2`), which holds nothing that is typed; the udev rule lists it.
+
+<!-- generated: table k70-rgb-mk2 -->
+| Keyboard | USB ID | Opened on Linux |
+|---|---|---|
+| K70 RGB MK.2 | `1b1c:1b49` | interface 1 |
 <!-- end generated -->
 
 ### Corsair SCIMITAR RGB and HARPOON RGB (older protocol)
@@ -458,18 +496,18 @@ Own one? Send a [test report](https://github.com/hex-dump/perihub/issues/new?tem
 ## ASUS
 
 🧪 Experimental: <!-- generated: count asus -->33<!-- end generated --> ASUS ROG and TUF mice, on their USB cable and through their own wireless
-receiver. Nobody has tried PeriHub on one yet. Their protocol comes from
+receiver. The first tried with PeriHub on real hardware is the TUF Gaming Mini WL Mouse Miku (`0b05:1c57`, Linux, issue #509: reading and LED colour saving worked; it stays experimental until a full clean report confirms it). Their protocol comes from
 [libratbag](https://github.com/libratbag/libratbag) (MIT), and is described in
 [protocols/asus-rog.md](protocols/asus-rog.md). The mice libratbag does not have come from OpenRGB's list, with
 the figures of G-Helper (facts only, see the same page).
 
 - PeriHub reads the active profile, firmware, DPI levels, polling rate, button response, angle
-  snapping, lighting and what each button does.
+  snapping, lighting, battery (on wireless models except Strix Carry) and what each button does.
 - **Apply** changes the DPI levels, polling rate, button response, angle snapping and lighting of
   the active profile without saving them to the mouse's memory, under a warning. **Save to
   memory** also stores them, after the No warranty box the first time. Every change is backed up
   first, read back after, and undone after 15 seconds unless you keep it.
-- Not offered yet: switching profiles, button bindings, battery.
+- Not offered yet: switching profiles, button bindings.
 - The ROG Omni receiver (`0b05:1ace`) and the Strix Impact III Wireless, which uses it, are left
   out: that receiver is shared with other devices and may carry a keyboard's typing.
 - On Linux the udev rule opens, where a source says which, only the interface of the configuration
@@ -481,13 +519,13 @@ the figures of G-Helper (facts only, see the same page).
 | ROG GX860 Buzzard | `0b05:1816` | whole mouse | no lighting |
 | ROG Chakram Core | `0b05:1958` | interface 0 | — |
 | ROG Chakram | `0b05:18e3`, `0b05:18e5` | interface 0 | — |
-| ROG Chakram X | `0b05:1a18`, `0b05:1a1a` | interface 0 | DPI shown, not changed (separate X and Y); LED brightness kept as it is |
+| ROG Chakram X | `0b05:1a18`, `0b05:1a1a` | interface 0 | DPI shown, not changed (per-level colour); LED brightness kept as it is |
 | ROG Gladius II | `0b05:1845` | interface 2 | — |
 | ROG Gladius II Origin | `0b05:1877` | interface 2 | — |
 | ROG Gladius II Origin PNK LTD | `0b05:18cd` | interface 2 | — |
 | ROG Harpe Wireless | `0b05:1a92` | whole mouse | — |
-| ROG Gladius III Wireless AimPoint | `0b05:1a70`, `0b05:1a72` | interface 0 | DPI shown, not changed (separate X and Y); LED brightness kept as it is |
-| ROG Harpe Ace Mini | `0b05:1b63` | interface 0 | no lighting; DPI shown, not changed (separate X and Y) |
+| ROG Gladius III Wireless AimPoint | `0b05:1a70`, `0b05:1a72` | interface 0 | DPI shown, not changed (per-level colour); LED brightness kept as it is |
+| ROG Harpe Ace Mini | `0b05:1b63` | interface 0 | no lighting; DPI shown, not changed (per-level colour) |
 | ROG Keris | `0b05:195c` | interface 0 | — |
 | ROG Keris Wireless AimPoint | `0b05:1a66`, `0b05:1a68` | interface 0 | — |
 | ROG Keris Wireless | `0b05:195e`, `0b05:1960` | interface 0 | — |
@@ -510,7 +548,7 @@ the figures of G-Helper (facts only, see the same page).
 | TUF Gaming M5 | `0b05:1898` | interface 2 | DPI shown, not changed (the sources disagree) |
 | TUF Gaming M3 Gen II | `0b05:1a9b` | interface 2 | — |
 | TUF Gaming M4 Air | `0b05:1a03` | whole mouse | no lighting |
-| TUF Gaming Mini WL Mouse Miku | `0b05:1c56`, `0b05:1c57` | whole mouse | DPI shown, not changed (separate X and Y); LED brightness kept as it is |
+| TUF Gaming Mini WL Mouse Miku | `0b05:1c56`, `0b05:1c57` | interface 0 | — |
 <!-- end generated -->
 
 ## SteelSeries mice
@@ -603,7 +641,7 @@ interface 1 (usage page `ffc0`), the only interface PeriHub opens: the others ca
 
 ## Razer mice
 
-<!-- generated: count razer -->103<!-- end generated --> Razer mice, on their USB cable (the Viper V3 Pro and Pro SE, the DeathAdder V3 Pro and the DeathAdder V3 HyperSpeed also behind their own wireless dongle). <!-- generated: count razer:supported -->5<!-- end generated --> model entries are supported; the others remain experimental. Their protocol
+<!-- generated: count razer -->103<!-- end generated --> Razer mice, on their USB cable (the Viper V3 Pro and Pro SE, the DeathAdder V3 Pro and the DeathAdder V3 HyperSpeed also behind their own wireless dongle). <!-- generated: count razer:supported -->6<!-- end generated --> model entries are supported; the others remain experimental. Their protocol
 is described in [protocols/razer-mice.md](protocols/razer-mice.md), from facts found in
 [OpenRazer](https://github.com/openrazer/openrazer) (GPL-2.0): no code was copied.
 
@@ -691,7 +729,7 @@ is described in [protocols/razer-mice.md](protocols/razer-mice.md), from facts f
 | Viper 8KHz | `1532:0091` | interface 0 | 🧪 Experimental | DPI up to 20000, polling rate; brightness of logo |
 | Naga X | `1532:0096` | interface 3 | 🧪 Experimental | DPI up to 18000, polling rate; brightness of scroll wheel and left side; one colour, not saved |
 | DeathAdder Essential (2021) | `1532:0098` | interface 0 | ✅ Supported | DPI up to 6400, polling rate; brightness of logo |
-| Basilisk V3 | `1532:0099` | interface 3 | 🧪 Experimental | DPI up to 26000, polling rate; brightness of logo and scroll wheel; one colour, not saved |
+| Basilisk V3 | `1532:0099` | interface 3 | ✅ Supported | DPI up to 26000, polling rate; brightness of logo and scroll wheel; one colour, not saved |
 | DeathAdder V2 X HyperSpeed | `1532:009c` | interface 0 | 🧪 Experimental | DPI up to 14000, polling rate |
 | Viper Mini SE (Wired) | `1532:009e` | interface 0 | 🧪 Experimental | DPI up to 30000, polling rate; battery shown |
 | DeathAdder V2 Lite | `1532:00a1` | interface 0 | 🧪 Experimental | DPI up to 8500, polling rate; brightness of logo; one colour, not saved |
@@ -942,10 +980,21 @@ changed, and wait for the next test.
   so PeriHub does not open the keyboard there, and the udev rule does not list it. It is still listed among the devices, as
   **Not opened (typing)**, with a page that says why and a test report with its collections and report descriptors.
 
+- **G910 Orion Spectrum** (`046d:c335`, [issue #374](https://github.com/hex-dump/perihub/issues/374)): 🧪 experimental, on
+  Windows only, using the same driver parameterized by `Board` ([protocols/logitech-g910.md](protocols/logitech-g910.md)).
+  PeriHub reads its name, firmware, feature table, polling rate, layout code, `0x8070 v3` zones (keys and logo), and
+  `0x8080 v0` keys and G keys (never `0x0002` media keys, `0x0010` logo/badge, or `0x0040` indicators, because index `0x0c`
+  is `0x00c1` DFU control on this model). It changes zone effects (or fixed colours and non-colour effects if `0x8070`
+  cannot read back what plays), per-key colours, polling rate and game mode keys, pausing 2 ms after each write. If
+  `0x8070` reads back saved effects, **Save to memory** stores both zones; otherwise it saves only the startup effect if
+  readable. The G910 Orion Spark (`046d:c32b`) stays read-only until a report confirms its feature table. No change has
+  been tried on a real G910 yet; Linux stays closed until a descriptor confirms interface 1.
+
 <!-- generated: table logitech-pro-kda -->
 | Keyboard | USB ID | Opened on Linux |
 |---|---|---|
 | PRO K/DA | `046d:c339` | — |
+| G910 | `046d:c335` | — |
 <!-- end generated -->
 
 ## Logitech G600
@@ -1263,7 +1312,7 @@ unplugging is not known (the vendor's page has no save), so it is treated as kep
 
 ## EVision keyboards
 
-🧪 Experimental on `320f:505b`, `320f:5000` and `320f:5064`, 👁 read-only on the other ids, **on Windows only for now**. A Redragon K580 (`320f:5000`, [issue #117](https://github.com/hex-dump/perihub/issues/117)) and a Glorious GMMK TKL (`320f:5064`, [issue #218](https://github.com/hex-dump/perihub/issues/218)) have been read with PeriHub; no one has tried changing a keyboard yet.
+✅ Supported on `320f:5000` ([issue #520](https://github.com/hex-dump/perihub/issues/520)) and `320f:5064` ([issue #218](https://github.com/hex-dump/perihub/issues/218)), 🧪 experimental on `320f:505b`, 👁 read-only on the other ids, **on Windows only for now**. A Redragon K580 (`320f:5000`, [issue #117](https://github.com/hex-dump/perihub/issues/117)) was read with PeriHub (and tried with brightness 5 and per-key/key-remap writes); on #520 a clean brightness save test (100 % to 75 %, read-back, restore and undo) passed on `320f:5000`, and on #218 lighting, per-key colours and key remaps were confirmed on a Glorious GMMK TKL (`320f:5064`).
 These are keyboards on an EVision controller, which many brands use (the Surmen V400 of
 [issue #80](https://github.com/hex-dump/perihub/issues/80) is a `320f:505b`). The protocol is described in
 [protocols/evision.md](protocols/evision.md) from facts found in [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)'s EVision
@@ -1271,7 +1320,10 @@ controllers and in [OpenEVision](https://github.com/iefedev/OpenEVision) (both G
 a `320f:505b`: no code was copied. The ids are the ones OpenRGB lists, and `320f:511b` and `320f:511c`, a Redragon K708 Pro
 on its cable ([issue #456](https://github.com/hex-dump/perihub/issues/456)) and its 2.4 GHz dongle ([issue #429](https://github.com/hex-dump/perihub/issues/429)).
 Only `320f:505b`, `320f:5000` and `320f:5064` may be changed; `320f:511b` and `320f:511c` have answered the reads, but
-nothing has been written to them.
+nothing has been written to them. On the K708 Pro, PeriHub uses its own app's mode names and brightness steps of 20 %,
+from USB captures ([protocols/redragon-k708.md](protocols/redragon-k708.md)): a mode whose number was not captured is
+shown as a number. Through the dongle, with the keyboard on its cable, the page says that the receiver answered and the
+keyboard did not.
 
 - PeriHub reads the lighting in use (mode, brightness, speed, direction, random colour, colour) and, on the older layout,
   counts the key table for the test report. On `320f:5041`, `320f:511b` and `320f:511c`, which store three profiles, it reads the profile in use and
@@ -1297,33 +1349,34 @@ nothing has been written to them.
   layers, the polling rate and Surmount's colour: no source documents them (see
   [protocols/evision.md](protocols/evision.md#left-out-waiting-for-captures)).
 - **Not opened on Linux.** The vendor collection is on interface 1 together with a keyboard, a mouse and two more
-  collections, and Linux has one hidraw node per interface: opening it also gives access to what is typed, and a udev
+  collections (on the K708 Pro on its cable it is on interface 2, and what else that interface carries has not been
+  looked at), and Linux has one hidraw node per interface: opening it also gives access to what is typed, and a udev
   rule would give that to any program running as you. **Send a report** lists the keyboard with its interfaces. Opening it
   safely would take a rule you turn on yourself, with that warning, which PeriHub does not have yet.
 
 <!-- generated: table evision -->
 | Keyboard | USB ID | Opened on Linux | Level |
 |---|---|---|---|
-| RGB keyboard 320f 505b | `320f:505b` | — | 🧪 Experimental |
-| RGB keyboard 320f 5000 | `320f:5000` | — | 🧪 Experimental |
-| RGB keyboard 320f 502a | `320f:502a` | — | 👁 Read-only |
-| RGB keyboard 320f 5064 | `320f:5064` | — | ✅ Supported |
-| RGB keyboard 320f 5078 | `320f:5078` | — | 👁 Read-only |
-| RGB keyboard 320f 5084 | `320f:5084` | — | 👁 Read-only |
-| RGB keyboard 320f 5041 | `320f:5041` | — | 👁 Read-only |
-| RGB keyboard 320f 5055 | `320f:5055` | — | 👁 Read-only |
-| RGB keyboard 320f 50f6 | `320f:50f6` | — | 👁 Read-only |
-| RGB keyboard 3299 0012 | `3299:0012` | — | 👁 Read-only |
-| RGB keyboard 320f 511b | `320f:511b` | — | 👁 Read-only |
-| RGB keyboard 320f 511c | `320f:511c` | — | 👁 Read-only |
-| RGB keyboard 0c45 5004 | `0c45:5004` | — | 👁 Read-only |
-| RGB keyboard 0c45 5104 | `0c45:5104` | — | 👁 Read-only |
-| RGB keyboard 0c45 5204 | `0c45:5204` | — | 👁 Read-only |
-| RGB keyboard 0c45 652f | `0c45:652f` | — | 👁 Read-only |
-| RGB keyboard 0c45 7672 | `0c45:7672` | — | 👁 Read-only |
-| RGB keyboard 0c45 7698 | `0c45:7698` | — | 👁 Read-only |
-| RGB keyboard 0c45 8513 | `0c45:8513` | — | 👁 Read-only |
-| RGB keyboard 0c45 8520 | `0c45:8520` | — | 👁 Read-only |
+| EVision RGB keyboard 320f 505b | `320f:505b` | — | 🧪 Experimental |
+| EVision RGB keyboard 320f 5000 | `320f:5000` | — | ✅ Supported |
+| EVision RGB keyboard 320f 502a | `320f:502a` | — | 👁 Read-only |
+| EVision RGB keyboard 320f 5064 | `320f:5064` | — | ✅ Supported |
+| EVision RGB keyboard 320f 5078 | `320f:5078` | — | 👁 Read-only |
+| EVision RGB keyboard 320f 5084 | `320f:5084` | — | 👁 Read-only |
+| EVision RGB keyboard 320f 5041 | `320f:5041` | — | 👁 Read-only |
+| EVision RGB keyboard 320f 5055 | `320f:5055` | — | 👁 Read-only |
+| EVision RGB keyboard 320f 50f6 | `320f:50f6` | — | 👁 Read-only |
+| EVision RGB keyboard 3299 0012 | `3299:0012` | — | 👁 Read-only |
+| Redragon K708 Pro (on its cable) | `320f:511b` | — | 👁 Read-only |
+| Redragon K708 Pro (through its receiver) | `320f:511c` | — | 👁 Read-only |
+| EVision RGB keyboard 0c45 5004 | `0c45:5004` | — | 👁 Read-only |
+| EVision RGB keyboard 0c45 5104 | `0c45:5104` | — | 👁 Read-only |
+| EVision RGB keyboard 0c45 5204 | `0c45:5204` | — | 👁 Read-only |
+| EVision RGB keyboard 0c45 652f | `0c45:652f` | — | 👁 Read-only |
+| EVision RGB keyboard 0c45 7672 | `0c45:7672` | — | 👁 Read-only |
+| EVision RGB keyboard 0c45 7698 | `0c45:7698` | — | 👁 Read-only |
+| EVision RGB keyboard 0c45 8513 | `0c45:8513` | — | 👁 Read-only |
+| EVision RGB keyboard 0c45 8520 | `0c45:8520` | — | 👁 Read-only |
 <!-- end generated -->
 
 ## SinoWealth keyboards

@@ -14,7 +14,8 @@ goes with every PeriHub package.
 - the Logitech G604's ids (`data/devices/logitech-g604.device`) and the answers of a real G604 that its issue #1477 holds
   (`crates/perihub-core/tests/fixtures/g604`, see `docs/protocols/logitech-onboard-profiles.md`);
 - the ASUS ROG and TUF mouse table (`data/devices/asus-*.device`) and the ASUS protocol
-  (`src/asus.c`, `src/asus.h`, `src/driver-asus.c`, Copyright (C) 2021 Kyoken), rewritten in Rust
+  (`src/asus.c`, `src/asus.h`, `src/driver-asus.c`, Copyright (C) 2021 Kyoken, plus `12 00` firmware logs in issues
+  #1524, #1674 and #1683 and `SEPARATE_XY_DPI`/`DPI_COLORS` notes in pull requests #1880 and #1938), rewritten in Rust
   in `crates/perihub-core/src/peripheral/asus.rs` (see `docs/protocols/asus-rog.md`);
 - the Glorious mouse table (`data/devices/glorious-*.device`) and the SinoWealth protocol
   (`src/driver-sinowealth.c`, `src/driver-sinowealth.h`, Copyright © 2020 Marian Beermann), rewritten
@@ -676,12 +677,13 @@ interface numbers), described in its own words in `docs/protocols`, and wrote it
 was copied.
 
 - [Logitech G815 guide](https://www.logitech.com/assets/65841/g815-lightsync-rgb-mechanical-gaming-keyboard.pdf) (proprietary) gives the physical controls shown on the keyboard preview. No artwork was copied.
-- [OpenMouse mouse-protocol](https://github.com/OpenMouse-Project/mouse-protocol) (AGPL-3.0), commit 7f0c253: facts
-  only. Its device tables were compared with PeriHub's to find missing ids (Razer wireless mice, then added from
-  OpenRazer's facts through `tools/auto-add.json`; the PRO X 2 cable id; two ASUS mice). It is also where PeriHub
-  learned that the ROG Harpe Ace Mini numbers its only lighting zone differently from what the other sources say (so
-  that lighting is left alone) and gives the ROG Gladius II Core two DPI levels (so that mouse is only read). No code
-  was copied.
+- [OpenMouse mouse-protocol](https://github.com/OpenMouse-Project/mouse-protocol) (AGPL-3.0), commit 7f0c253 and
+  master: facts only. Its device tables were compared with PeriHub's to find missing ids (Razer wireless mice, then
+  added from OpenRazer's facts through `tools/auto-add.json`; the PRO X 2 cable id; two ASUS mice). It is also where
+  PeriHub learned that the ROG Harpe Ace Mini numbers its only lighting zone differently from what the other sources
+  say (so that lighting is left alone), gives the ROG Gladius II Core two DPI levels (so that mouse is only read),
+  and confirmed `12 00` firmware bytes (BCD bytes 14–16 on newer models, ASCII bytes 4–7 on Gladius II) and `12 07`
+  battery/charging bytes on real ASUS hardware. No code was copied.
 - [G-Helper](https://github.com/seerge/g-helper) (GPL-3.0), for the ROG Gladius III Wireless AimPoint and ROG Harpe Ace
   Mini: facts only, see `docs/protocols/asus-rog.md`.
 - [Solaar](https://github.com/pwr-Solaar/Solaar) (GPL-2.0), its device dump `docs/devices/PRO X 2 40A9.text`, and the
@@ -707,12 +709,19 @@ was copied.
   the order of their effects, that its lights go to the host through the mode of its onboard profiles and the claim of
   0x8071, and that its G keys are diverted with 0x8010 (see `docs/protocols/logitech-keyboard-lighting.md`); on master, its
   list of keyboard ids (`src/classes/Keyboard.h`): the G512, G513, G610, G810 and both G910 ids (see
-  `docs/protocols/logitech-usb-hidpp.md`).
+  `docs/protocols/logitech-usb-hidpp.md`); for the G910 Orion Spectrum (`046d:c335`), the `0x0f` and `0x10` feature
+  indexes, commit and startup mode packets, that it addresses indicators at `0x0c` (left out because `0x0c` is DFU
+  control on `c335`), and issues #45, #52, #63 and #64 documenting firmware hangs on overlapping writes without waiting
+  (see `docs/protocols/logitech-g910.md`).
+- [keyleds](https://github.com/keyleds/keyleds) (GPL-3.0), commit `1713616`: for the G910 Orion Spectrum (`046d:c335`),
+  the `0x8080` block types, issue #15 (empty key blocks), and issue #17 (media keys are on/off only, logo and badge
+  follow the logo zone, and Game and Light are not RGB-capable) (see `docs/protocols/logitech-g910.md`). No code was
+  copied.
 - [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) (GPL-2.0-or-later), its unified Logitech HID++ 2.0 controller
   (`Controllers/LogitechController/LogitechHIDPP20Controller`, master of 2026-11) and its merge requests 3360, 3485, 3547
   and 3761: the read functions of HID++ 0x8080 and its key types, that its colours go out as very long reports on a
   collection of their own, that each write is answered, the keys of the G PRO, that these keyboards ignore the intensity
-  of an effect, and that 0x8070's effect info gives the effect's default period (see `docs/protocols/logitech-pro-kda.md`).
+  of an effect, and that 0x8070's effect info gives the effect's default period (see `docs/protocols/logitech-pro-kda.md` and `docs/protocols/logitech-g910.md`).
 - [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) (GPL-2.0-or-later), its list of Logitech USB ids
   (`Controllers/LogitechController/LogitechControllerDetect.cpp`, master of 2026-12): that the G515 LS TKL is `046d:c355`
   on its cable and `40b4` behind a LIGHTSPEED receiver (see `docs/protocols/logitech-keyboard-lighting.md`); at release
@@ -720,12 +729,15 @@ was copied.
   G910 controllers opened them on, and on master the G915 and G915 TKL cable ids and their interface (see
   `docs/protocols/logitech-usb-hidpp.md`).
 - [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) (GPL-2.0-or-later), its list of ASUS mice
-  (`Controllers/AsusAuraUSBController/AsusAuraMouseController/AsusAuraMouseDevices.h` and its detector, master of
-  2026-12): the ids of the ASUS mice libratbag does not have, and the interface of each one's configuration collection
-  (see `docs/protocols/asus-rog.md`).
-- [G-Helper](https://github.com/seerge/g-helper) (GPL-3.0), its mouse models (`app/Peripherals/Mouse/Models`, master of
-  2026-12): for those ASUS mice, how many DPI levels, profiles and lighting zones each has, the DPI range and step, the top
-  of the brightness, the interface, and which are editions of another mouse (see `docs/protocols/asus-rog.md`).
+  (`Controllers/AsusAuraUSBController/AsusAuraMouseController/AsusAuraMouseDevices.h`, `AsusAuraMouseController.cpp`
+  and its detector, master of 2026-12): the ids of the ASUS mice libratbag does not have, the interface of each one's
+  configuration collection, and the `12 00` firmware version byte offsets across wired and wireless generations (see
+  `docs/protocols/asus-rog.md`).
+- [G-Helper](https://github.com/seerge/g-helper) (GPL-3.0), its mouse models (`app/Peripherals/Mouse/AsusMouse.cs`,
+  `app/Peripherals/Mouse/Models`, master of 2026-12, and issue #5723): for ASUS mice, how many DPI levels, profiles and
+  lighting zones each has, the DPI range and step, the top of the brightness, the interface (including interface 0 on
+  `0b05:1c56`/`1c57`), which are editions of another mouse, which carry per-level DPI indicator colours, and the
+  `12 07` battery and charging query format (see `docs/protocols/asus-rog.md`).
 - [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) (GPL-2.0-or-later), its issues 1782 and 2305: the USB captures
   of Cooler Master's app that users attached there, read as data, and which product ids form the Cooler Master mouse
   family (see `docs/protocols/coolermaster-mm.md`).
@@ -777,7 +789,7 @@ was copied.
   `0x8100` (`research/8100-onboard-profiles.md`): which LED block of a profile drove which zone in its tests on a
   G502 SE HERO (see `docs/protocols/logitech-onboard-profiles.md`). From the same folder, "x8070 - Color LED Effects"
   version 7, "x8060 - Report Rate", "x4522 - Disable Keys By Usage" and "x40A2 Fn Inversion": the functions, parameters
-  and persistence bytes PeriHub sends to the PRO K/DA (see `docs/protocols/logitech-pro-kda.md`).
+  and persistence bytes PeriHub sends to the PRO K/DA and G910 Orion Spectrum (see `docs/protocols/logitech-pro-kda.md` and `docs/protocols/logitech-g910.md`).
 - [libhidpp](https://github.com/cvuchener/hidpp) (GPL-3.0), `src/libhidpp/hidpp20/ProfileFormat.cpp` and
   `profile_format.md`: the profile formats it documents (1 to 3) and the names it gives the two LED blocks of a
   profile, logo and side (see `docs/protocols/logitech-onboard-profiles.md`).
@@ -813,13 +825,20 @@ was copied.
   [corsair-protocol](https://github.com/ckb-next/corsair-protocol) notes (CC BY-SA 4.0, facts only, none of the text
   reproduced), the older protocol of the Corsair K55 RGB: the identification, the two switches and the zone colours
   (see `docs/protocols/corsair-legacy.md`). From OpenRGB (GPL-2.0-or-later): the K55 RGB's interface and usage page, the
-  same lighting packet and the feature report fallback of the identification (same page). From the same notes, for the
+  same lighting packet and the feature report fallback of the identification (same page). For the Corsair K70 RGB MK.2
+  (`1b1c:1b49`, read-only, same page): from ckb-next that its id belongs to the older protocol and where the identification
+  holds the physical layout, from the notes the recordings of its siblings' answers and an `lsusb` listing, and from OpenRGB
+  its interface, usage page, layout values and late first answer. From the same notes, for the
   Corsair SCIMITAR RGB: the DPI settings and their read, the colour packet's shape, the lighting switch for mice and
   the identification's layout, and from OpenRGB the mouse's interface and usage page and its lighting switch; and for
   the Corsair HARPOON RGB (`1b1c:1b3c`, read-only): from ckb-next (`usb.h`) its legacy (non-Bragi) mouse classification
   and from OpenRGB (`CorsairPeripheralControllerDetect.cpp`) its interface (`1`), usage page (`0xFFC2`) and legacy
   peripheral controller detection (see `docs/protocols/corsair-legacy-mouse.md`; the SCIMITAR RGB packets themselves are
   checked against a USB recording of iCUE that a tester published in issue #298).
+- [OpenRGB-K70-PRO-TKL](https://github.com/Xauno/OpenRGB-K70-PRO-TKL) (GPL-2.0), an unofficial change to OpenRGB: how much
+  lighting data its author's Corsair K70 PRO TKL took, and which key each LED is (see `docs/protocols/corsair-bragi.md`).
+- [SPM](https://github.com/kytos22/SPM) (AGPL-3.0): what its USB captures of iCUE show of the same keyboard's lighting, the
+  resource, the start of the data and its length (same page). Nothing of its notes on Corsair's software or firmware is used.
 - [QMK](https://github.com/qmk/qmk_firmware) (GPL-2.0-or-later), [vial-qmk](https://github.com/vial-kb/vial-qmk)
   (GPL-2.0) and [vial-gui](https://github.com/vial-kb/vial-gui) (GPL-2.0): the VIA and Vial commands, the
   lighting values and VialRGB's effect ids, the raw HID collection and interface of QMK keyboards, and the

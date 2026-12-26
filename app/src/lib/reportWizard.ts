@@ -69,7 +69,7 @@ export function candidates(status: DeviceStatus, unknown: ReportDevice[]): Candi
     list.push({
       id: `mouse:${m.product_id}`,
       name: `Logitech ${m.model}`,
-      state: m.experimental && !m.receiver_confirmed ? "Experimental" : m.verified ? "Supported" : "Read-only",
+      state: m.experimental ? (m.receiver_confirmed || m.cable_confirmed ? "Supported" : "Experimental") : m.verified ? "Supported" : "Read-only",
       kind: "mouse",
       target: { type: "mouse", mouse: m },
     });
@@ -443,7 +443,7 @@ export interface Question {
   text: () => string;
 }
 
-export const hzOf = (s: ProfileSettings): number | null => s.report_rate_hz || (s.report_rate_ms ? Math.round(1000 / s.report_rate_ms) : null);
+const hzOf = (s: ProfileSettings): number | null => s.report_rate_hz || (s.report_rate_ms ? Math.round(1000 / s.report_rate_ms) : null);
 
 /** The questions about what the reading found, each with the value PeriHub read: only values it really has. */
 export function questions(p: Probed): Question[] {
