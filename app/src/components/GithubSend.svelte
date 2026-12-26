@@ -42,7 +42,7 @@
   import { api } from "../lib/api";
   import { t } from "../lib/i18n/index.svelte";
   import { copyText } from "../lib/clipboard";
-  import { errorCode, fitsIssue, githubErrorText, sendToGithub, type IssueDraft } from "../lib/githubSend";
+  import { errorCode, fitsIssue, githubErrorText, sendToGithub, withUserNote, type IssueDraft } from "../lib/githubSend";
   import { lastIssue, parseIssueNumber, rememberIssue, type SavedIssue } from "../lib/githubIssues";
 
   interface Props {
@@ -61,11 +61,14 @@
 
   const COPIED_MS = 3000;
 
+  const uid = $props.id();
   let { draft, fallback, deviceKey, previewOpen = false, available = $bindable(false), onsent }: Props = $props();
   let configured = $state<boolean | null>(null);
   let saved = $state<SavedIssue | null>(null);
   let mode = $state<"saved" | "new" | "manual">("new");
   let manualIssue = $state("");
+  let noteOpen = $state(false);
+  let userNote = $state("");
   let loadedDeviceKey: string | undefined = undefined;
   $effect(() => {
     if (deviceKey !== loadedDeviceKey) {
@@ -73,15 +76,18 @@
       saved = deviceKey ? lastIssue(deviceKey) : null;
       mode = saved ? "saved" : "new";
       manualIssue = "";
+      noteOpen = false;
+      userNote = "";
     }
   });
   const parsedManual = $derived(parseIssueNumber(manualIssue));
   const manualInvalid = $derived(mode === "manual" && manualIssue.trim() !== "" && parsedManual === null);
   const commentOn = $derived(mode === "saved" && saved ? saved.number : mode === "manual" ? (parsedManual ?? undefined) : undefined);
   const canSubmit = $derived(mode !== "manual" || parsedManual !== null);
+  const effectiveDraft = $derived(draft ? withUserNote(draft, userNote) : null);
   // Key by draft payload so reopening the panel with the exact same report still shows it as sent,
   // even after rememberIssue saved the newly opened issue for future follow-up reports.
-  const key = $derived(draft ? JSON.stringify([draft.title, draft.body]) : "");
+  const key = $derived(effectiveDraft ? JSON.stringify([effectiveDraft.title, effectiveDraft.body]) : "");
   let last = $state.raw<Submission | null>(null);
   const active = $derived(pending.get(key));
   const submission = $derived(active ?? (last?.key === key ? last : null));
@@ -95,7 +101,7 @@
   let copied = $state(false);
   let alive = true;
 
-  const fits = $derived(draft ? fitsIssue(draft) : false);
+  const fits = $derived(effectiveDraft ? fitsIssue(effectiveDraft) : false);
   const busy = $derived(active !== undefined);
   const sent = $derived(sendState?.kind === "sent" ? sendState.issue : (key ? (sentIssues.get(key) ?? null) : null));
   const wasComment = $derived(key ? sentComments.has(key) : false);
@@ -118,7 +124,7 @@
   });
 
   async function send() {
-    if (!draft || !canSubmit || pending.has(key) || sentIssues.has(key)) return;
+    if (!effectiveDraft || !canSubmit || pending.has(key) || sentIssues.has(key)) return;
     const target = commentOn;
     const sendKey = key;
     const attempt = new Submission(sendKey);
@@ -128,7 +134,7 @@
     let issue: GithubIssue;
     try {
       issue = await sendToGithub(
-        $state.snapshot(draft),
+        $state.snapshot(effectiveDraft),
         api,
         (state) => {
           // A cancelled sign-in can still resolve while the next attempt is starting.
@@ -178,21 +184,41 @@
 
 {#if configured === null}
   <!-- Asked at once; nothing to show for that moment. -->
-{:else if !configured || !draft}
+{:else if !configured || !effectiveDraft}
   {@render fallback(true, false)}
 {:else}
   <div class="col send">
     <div class="notice info">{t("settings.github.intro")}</div>
     {#if !sent}
       {#if saved}
-        <div class="row wrap target-row">
-          <button type="button" class="tiny" class:primary={mode === "saved"} aria-pressed={mode === "saved"} onclick={() => (mode = "saved")}>
-            {t("settings.github.commentOnSaved", { number: saved.number })}
-          </button>
-          <button type="button" class="tiny" class:primary={mode === "new"} aria-pressed={mode === "new"} onclick={() => (mode = "new")}>
-            {t("settings.github.newIssue")}
-          </button>
-        </div>
+        <fieldset class="target-group">
+          <legend class="sr-only">{t("settings.github.targetLegend")}</legend>
+          <label class="row target-option">
+            <input
+              type="radio"
+              name={`github-target-${uid}`}
+              value="saved"
+              checked={mode === "saved"}
+              onchange={() => (mode = "saved")}
+            />
+            <span>{t("settings.github.commentOnSaved", { number: saved.number })}</span>
+          </label>
+          <label class="row target-option">
+            <input
+              type="radio"
+              name={`github-target-${uid}`}
+              value="new"
+              checked={mode === "new"}
+              onchange={() => (mode = "new")}
+            />
+            <span>{t("settings.github.newIssue")}</span>
+          </label>
+          {#if mode !== "manual"}
+            <button type="button" class="link-btn target-link" onclick={() => (mode = "manual")}>
+              {t("settings.github.useOtherIssue")}
+            </button>
+          {/if}
+        </fieldset>
       {/if}
       {#if mode === "manual"}
         <div class="col manual-issue">
@@ -208,28 +234,53 @@
                 aria-invalid={manualInvalid}
               />
             </label>
-            <button type="button" class="tiny link-btn" onclick={() => { manualIssue = ""; mode = saved ? "saved" : "new"; }}>
-              {t("settings.github.newIssue")}
-            </button>
+            {#if !saved}
+              <button type="button" class="link-btn" onclick={() => { manualIssue = ""; mode = "new"; }}>
+                {t("settings.github.backToNewIssue")}
+              </button>
+            {/if}
           </div>
           {#if manualInvalid}
             <span class="small invalid-hint">{t("settings.github.issueNumberInvalid")}</span>
           {/if}
         </div>
-      {:else if mode === "new"}
+      {:else if !saved}
         <button type="button" class="link-btn have-issue" onclick={() => (mode = "manual")}>
           {t("settings.github.haveIssue")}
         </button>
       {/if}
+      <div class="col note-box">
+        {#if noteOpen}
+          <div class="row note-head">
+            <label class="small muted grow" for={`github-note-${uid}`}>{t("settings.github.noteLabel")}</label>
+            {#if !userNote.trim()}
+              <button type="button" class="link-btn" onclick={() => { userNote = ""; noteOpen = false; }}>
+                {t("settings.github.hideNote")}
+              </button>
+            {/if}
+          </div>
+          <textarea
+            id={`github-note-${uid}`}
+            class="note-input"
+            rows="3"
+            bind:value={userNote}
+            placeholder={t("settings.github.notePlaceholder")}
+          ></textarea>
+        {:else}
+          <button type="button" class="tiny note-toggle" onclick={() => (noteOpen = true)}>
+            {t("settings.github.addNote")}
+          </button>
+        {/if}
+      </div>
     {/if}
     <details class="issue" open={previewOpen}>
       <summary class="small">{t("settings.github.preview")}</summary>
       <div class="col">
-        {#if commentOn === undefined}
+        {#if mode === "new"}
           <span class="small muted">{t("settings.github.previewTitle")}</span>
-          <b class="title">{draft.title}</b>
+          <b class="title">{effectiveDraft.title}</b>
         {/if}
-        <pre class="body">{draft.body}</pre>
+        <pre class="body">{effectiveDraft.body}</pre>
       </div>
     </details>
     {#if !fits}
@@ -336,8 +387,55 @@
     gap: 10px;
   }
 
-  .target-row {
+  .target-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
     gap: 8px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--panel-2);
+  }
+
+  .target-option {
+    gap: 8px;
+  }
+
+  .target-link {
+    margin-left: 24px;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .tiny {
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+
+  .note-box {
+    gap: 6px;
+  }
+
+  .note-head {
+    gap: 8px;
+  }
+
+  .note-toggle {
+    align-self: flex-start;
+  }
+
+  .note-input {
+    width: 100%;
+    resize: vertical;
   }
 
   .manual-issue {

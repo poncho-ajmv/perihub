@@ -4,6 +4,7 @@
 import { rawErrorText } from "./api";
 import type { api as Api, GithubError, GithubIssue } from "./api";
 import { t, type MessageKey } from "./i18n/index.svelte";
+import { splitMachineReport } from "./machineReport";
 
 /** An issue as it is sent: which form it stands for, its title and its whole body. */
 export interface IssueDraft {
@@ -19,6 +20,15 @@ export const issueLength = (body: string): number => [...body].length;
 
 /** The draft can be sent as one issue: otherwise the form (and a file) is the way. */
 export const fitsIssue = (draft: IssueDraft): boolean => issueLength(draft.body) <= MAX_ISSUE_BODY && draft.title.trim() !== "";
+
+/** Returns the draft with an optional user comment placed before any machine-readable report block. */
+export function withUserNote(draft: IssueDraft, note: string): IssueDraft {
+  const trimmed = note.trim();
+  if (!trimmed) return draft;
+  const { text, block } = splitMachineReport(draft.body);
+  const parts = [text.trimEnd(), `### Comment\n\n${trimmed}`, ...(block ? [block] : [])].filter(Boolean);
+  return { ...draft, body: parts.join("\n\n") };
+}
 
 /** What sending needs of the app. */
 export type GithubIo = Pick<

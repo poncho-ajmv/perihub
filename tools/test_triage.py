@@ -2576,6 +2576,16 @@ class TriageCommentAndSummary(unittest.TestCase):
             self.assertIsNone(res["comment"])
             self.assertEqual(res["labels"], [])
 
+    def test_clean_comment_with_user_note_section_still_confirms(self):
+        form_body = test_report_issue(ASUS, "0b05:195c", shows=[triage.SHOWS_OTHER])["body"]
+        block = '<!-- perihub:report {"v":1,"form":"test","usb":"0b05:195c","kind":"mouse","brand":"ASUS","answers":{"name":"yes","dpi":"yes"},"checks":{}} -->'
+        body = f"{form_body}\n\n### Comment\n\nTested on USB cable, no error or problem seen.\n\n{block}"
+        res = triage.triage_comment(self.issue(), self.comment(body), LATEST, DEVICES, tested=TESTED)
+        self.assertEqual(res["confirm"], {"usb": "0b05:195c"})
+        self.assertEqual(res["comment_id"], 12345)
+        self.assertIsNone(res["comment"])
+        self.assertEqual(res["labels"], [])
+
     def test_unclean_comment_returns_diagnosis_and_sanitized_summary_markdown(self):
         body = f"{ASUS_PROBLEM}"
         res = triage.triage_comment(self.issue(), self.comment(body), LATEST, DEVICES, tested=TESTED)
