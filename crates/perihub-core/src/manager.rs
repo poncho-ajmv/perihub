@@ -437,19 +437,34 @@ fn receiver_collection(d: &DeviceInfo, usage: u16) -> bool {
             || (d.usage_page() == 0 && d.interface_number() == i32::from(receiver::hidpp_interface(d.product_id()))))
 }
 
-/// A Logitech device PeriHub reads on its own USB connection (see [`direct`]).
+/// A Logitech device PeriHub reads on its own USB or Bluetooth connection (see [`direct`]), either
+/// from the static tables or discovered dynamically by its HID++ collection.
 struct DirectPaths {
-    model: &'static DirectModel,
+    target: direct::DirectTarget,
     /// What it is kept under: the path of its first HID++ collection, or of its first collection.
     key: CString,
-    /// Its HID++ collections, in the order they are tried.
-    collections: Vec<DeviceInfo>,
+    /// Its openable HID++ collections, in the order they are tried, with resolved `(usage_page, usage)`.
+    collections: Vec<(DeviceInfo, u16, u16)>,
     /// Every collection of the device, for the test report.
     listed: Vec<String>,
     /// Why PeriHub does not open it, if it does not.
     closed: Option<String>,
+    /// Dynamically discovered device blocked on Linux specifically because its HID++ node carries typing.
+    blocked_typing: bool,
     /// The report descriptors of its interfaces, as lines for the test report (see [`direct::descriptor_lines`]).
     descriptors: Vec<String>,
+}
+
+/// Reads the report descriptor of a Linux hidraw node from sysfs without opening the node.
+#[cfg(target_os = "linux")]
+fn sysfs_descriptor(path: &CStr) -> Option<Vec<u8>> {
+    let path = path.to_str().ok()?;
+    report_devices::read_sysfs(std::path::Path::new("/sys/class/hidraw"), path).descriptor
+}
+
+#[cfg(not(target_os = "linux"))]
+fn sysfs_descriptor(_path: &CStr) -> Option<Vec<u8>> {
+    None
 }
 
 /// The report descriptors of the interfaces of a device on its own connection, from sysfs and without opening any
@@ -459,9 +474,7 @@ struct DirectPaths {
 fn interface_descriptors(same: &[&DeviceInfo]) -> Vec<String> {
     let mut nodes: Vec<(i32, Vec<u8>)> = Vec::new();
     for o in same {
-        let path = o.path().to_str().unwrap_or_default();
-        let read = report_devices::read_sysfs(std::path::Path::new("/sys/class/hidraw"), path);
-        if let Some(descriptor) = read.descriptor {
+        if let Some(descriptor) = sysfs_descriptor(o.path()) {
             let node = (o.interface_number(), descriptor);
             if !nodes.contains(&node) {
                 nodes.push(node);
@@ -481,6 +494,9 @@ fn interface_descriptors(_same: &[&DeviceInfo]) -> Vec<String> {
 const DIRECT_RETRY: Duration = Duration::from_secs(30);
 /// How often a device that answered before, and whose thread ended, is opened again.
 const DIRECT_REOPEN: Duration = Duration::from_secs(10);
+/// Maximum probe attempts for a dynamically discovered USB device that never answers HID++ 2.0
+/// before stopping until it is unplugged and plugged back in.
+const DYNAMIC_USB_MAX_TRIES: u8 = 2;
 
 /// Whether this collection or node can be tried as the HID++ channel of `model`.
 /// Over Bluetooth on Linux (`one_node`), a mouse without typing has one hidraw node for the whole device.
@@ -493,10 +509,18 @@ fn collection_text(d: &DeviceInfo) -> String {
     format!("interface {}, usage page {:04x}, usage {:04x}", d.interface_number(), d.usage_page(), d.usage())
 }
 
-/// The Logitech devices of [`direct::DIRECT`] connected, one per device. A collection whose path
-/// also carries a keyboard's typing is never opened: on Linux one node holds every collection of an
-/// interface, and hidapi lists the keyboard collection with the same path (or, when it reads no
-/// usage, cannot tell).
+/// Removes Logitech devices already shown via direct HID++ discovery from the unknown-device list so
+/// they are not duplicated in Send a report or Test my device.
+fn filter_direct_from_report_devices(report: &mut Vec<ReportDevice>, receivers: &[ReceiverReport]) {
+    let direct_ids: HashSet<u16> = receivers.iter().filter(|r| r.direct).map(|r| r.product_id).collect();
+    report.retain(|d| !(d.vendor_id == LOGITECH && direct_ids.contains(&d.product_id)));
+}
+
+/// The Logitech devices of [`direct::DIRECT`] connected, plus any unlisted Logitech (`046d:*`) USB
+/// or Bluetooth HID++ 2.0 candidates discovered dynamically in strict read-only mode. A collection
+/// whose path also carries a keyboard's typing is never opened: on Linux one node holds every
+/// collection of an interface, and dynamically discovered nodes are only opened after verifying
+/// their sysfs report descriptor carries no typing.
 fn direct_devices(devices: &[DeviceInfo]) -> Vec<DirectPaths> {
     let mut found: Vec<DirectPaths> = Vec::new();
     let mut seen: Vec<(u16, Option<String>)> = Vec::new();
@@ -519,7 +543,9 @@ fn direct_devices(devices: &[DeviceInfo]) -> Vec<DirectPaths> {
         let typing = |o: &DeviceInfo| {
             model.carries_typing(
                 cfg!(target_os = "linux"),
-                devices.iter().any(|k| k.path() == o.path() && k.usage_page() == 1 && k.usage() == 6),
+                devices
+                    .iter()
+                    .any(|k| k.path() == o.path() && direct::is_keyboard_collection(k.usage_page(), k.usage())),
             )
         };
         let one_node = cfg!(target_os = "linux");
@@ -528,25 +554,33 @@ fn direct_devices(devices: &[DeviceInfo]) -> Vec<DirectPaths> {
             .copied()
             .filter(|o| direct_hidpp_node(model, o.interface_number(), o.usage_page(), one_node))
             .collect();
-        let mut collections: Vec<DeviceInfo> = Vec::new();
+        let mut collections: Vec<(DeviceInfo, u16, u16)> = Vec::new();
         for o in hidpp.iter().filter(|o| !typing(o)) {
-            if !collections.iter().any(|c| c.path() == o.path()) {
-                collections.push((*o).clone());
+            if !collections.iter().any(|(c, _, _)| c.path() == o.path()) {
+                collections.push(((*o).clone(), o.usage_page(), o.usage()));
             }
         }
-        collections.sort_by_key(|c| direct::try_order(c.usage_page(), c.usage()));
+        collections.sort_by_key(|&(_, page, usage)| direct::try_order(page, usage));
         let closed = if !collections.is_empty() {
             None
         } else if model.carries_typing(cfg!(target_os = "linux"), false) || !hidpp.is_empty() {
-            Some("its HID++ collection shares a device node with the keyboard's typing (Linux): PeriHub does not open it".into())
+            Some(direct::SHARED_TYPING_REASON.into())
         } else if model.bluetooth {
             Some("no HID++ collection (usage page ff43 or ff00)".into())
         } else {
             Some(format!("no HID++ collection (usage page ff43 or ff00) on interface {}", model.interface))
         };
-        let key = collections.first().map_or_else(|| d.path().to_owned(), |c| c.path().to_owned());
+        let key = collections.first().map_or_else(|| d.path().to_owned(), |(c, _, _)| c.path().to_owned());
         let descriptors = interface_descriptors(&same);
-        found.push(DirectPaths { model, key, collections, listed, closed, descriptors });
+        found.push(DirectPaths {
+            target: direct::DirectTarget::from_model(model),
+            key,
+            collections,
+            listed,
+            closed,
+            blocked_typing: false,
+            descriptors,
+        });
         no_hidpp.push(hidpp.is_empty());
     }
     // One device can list a collection under another serial number (Windows lists the PRO K/DA's typing and
@@ -554,13 +588,63 @@ fn direct_devices(devices: &[DeviceInfo]) -> Vec<DirectPaths> {
     // collection beside the keyboard that answered, and the app drew two pages with one key (issue #40). A
     // listing with no HID++ collection at all is left out when another of the same model has one.
     let reached: Vec<u16> =
-        found.iter().zip(&no_hidpp).filter(|(_, none)| !**none).map(|(p, _)| p.model.product_id).collect();
+        found.iter().zip(&no_hidpp).filter(|(_, none)| !**none).map(|(p, _)| p.target.product_id).collect();
     let mut no_hidpp = no_hidpp.into_iter();
-    found.retain(|p| !no_hidpp.next().unwrap_or(false) || !reached.contains(&p.model.product_id));
+    found.retain(|p| !no_hidpp.next().unwrap_or(false) || !reached.contains(&p.target.product_id));
+
+    // Dynamically discover unlisted Logitech USB and Bluetooth devices exposing a HID++ collection.
+    let dynamic_nodes: Vec<direct::HidCandidateNode> = devices
+        .iter()
+        .filter_map(|d| {
+            let bluetooth = match d.bus_type() {
+                BusType::Usb => false,
+                BusType::Bluetooth => true,
+                _ => return None,
+            };
+            if d.vendor_id() != LOGITECH || direct::is_known_logitech(d.product_id()) {
+                return None;
+            }
+            let product = d
+                .product_string()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| report_devices::hide_in_text(s.to_owned(), d.serial_number()));
+            Some(direct::HidCandidateNode {
+                vendor_id: d.vendor_id(),
+                product_id: d.product_id(),
+                product,
+                path: d.path().to_owned(),
+                interface: d.interface_number(),
+                usage_page: d.usage_page(),
+                usage: d.usage(),
+                bluetooth,
+                descriptor: sysfs_descriptor(d.path()),
+            })
+        })
+        .collect();
+    for candidate in direct::discover_dynamic(&dynamic_nodes, cfg!(target_os = "linux")) {
+        let collections: Vec<(DeviceInfo, u16, u16)> = candidate
+            .collections
+            .into_iter()
+            .filter_map(|(path, page, usage)| {
+                let info = devices.iter().find(|d| d.path() == path.as_c_str())?;
+                Some((info.clone(), page, usage))
+            })
+            .collect();
+        found.push(DirectPaths {
+            target: candidate.target,
+            key: candidate.key,
+            collections,
+            listed: candidate.listed,
+            closed: candidate.closed,
+            blocked_typing: candidate.blocked_typing,
+            descriptors: candidate.descriptors,
+        });
+    }
     found
 }
 
-/// What PeriHub knows of a device on its own USB connection.
+/// What PeriHub knows of a device on its own USB or Bluetooth connection.
 struct DirectState {
     /// What it read, once the device answered.
     device: Option<UnsupportedDevice>,
@@ -571,6 +655,13 @@ struct DirectState {
     last_try: Option<Instant>,
     /// The system refused to open it (on Linux, no udev rule gives access to it).
     denied: bool,
+    /// Dynamically discovered candidate (not in the static tables).
+    dynamic: bool,
+    /// Failed probe attempts for a dynamic USB candidate before stopping until replugged.
+    attempts: u8,
+    /// Dynamic candidate explicitly answered non-HID++ 2.0 (or exceeded USB probe tries) or reported
+    /// an out-of-scope kind: stop probing until unplugged and plugged back in.
+    give_up: bool,
 }
 
 /// A receiver's long HID++ collection, and its short one when that has a path of its own (Windows).
@@ -1169,11 +1260,8 @@ impl Manager {
             let open = slots.report_page_seen.is_some_and(|seen| seen.elapsed() < REPORT_PAGE_OPEN);
             (std::mem::take(&mut slots.report_details), open)
         };
-        let report = report_devices::unknown_devices(report_devices::entries(api, &mut cache, page_open));
-        let mut slots = self.slots.lock_recover();
-        slots.report_devices = report;
-        slots.report_details = cache;
-        drop(slots);
+        let mut report = report_devices::unknown_devices(report_devices::entries(api, &mut cache, page_open));
+        self.slots.lock_recover().report_details = cache;
         let keyboard = api.device_list().find(|d| is_keyboard_config_interface(d)).cloned();
         let key_interface = |number| {
             api.device_list()
@@ -1342,8 +1430,10 @@ impl Manager {
         changed |= self.poll_logitech(api, &receivers, scan);
         let mut reports = self.receiver_reports(api, &receivers);
         reports.extend(self.direct_reports(&direct));
+        filter_direct_from_report_devices(&mut report, &reports);
         {
             let mut slots = self.slots.lock_recover();
+            slots.report_devices = report;
             if slots.receivers != reports {
                 for report in reports.iter().filter(|r| !r.reachable && !slots.receivers.contains(r)) {
                     log::info!(
@@ -1739,22 +1829,26 @@ impl Manager {
         changed
     }
 
-    /// Reads the Logitech devices on their own USB connection that have not answered yet, and opens a
-    /// read-only thread for each one that answers (see [`direct`]). Returns `true` if anything changed.
+    /// Reads the Logitech devices on their own USB or Bluetooth connection that have not answered
+    /// yet, and opens a thread for each one that answers (see [`direct`]). Dynamically discovered
+    /// devices are always strictly read-only. Returns `true` if anything changed.
     fn poll_direct(&self, api: &HidApi, direct: &[DirectPaths]) -> bool {
         let mut changed = false;
         {
             let mut slots = self.slots.lock_recover();
-            let before = slots.direct.len();
-            slots.direct.retain(|key, _| {
+            slots.direct.retain(|key, state| {
                 let there = direct.iter().any(|d| d.key == *key);
                 if !there {
-                    // Not its path: on Windows the path of a Bluetooth LE device ends with the device's address.
-                    log::info!("Logitech device on its own USB connection gone");
+                    if !state.dynamic || state.device.is_some() {
+                        // Not its path: on Windows the path of a Bluetooth LE device ends with the device's address.
+                        log::info!("Logitech device on its own USB connection gone");
+                        changed = true;
+                    } else {
+                        log::debug!("Logitech direct candidate gone");
+                    }
                 }
                 there
             });
-            changed |= slots.direct.len() != before;
         }
         // Issue #40: a keyboard that showed up only after it was plugged in again. What the system lists
         // of it, once, tells whether it was there to be found.
@@ -1762,43 +1856,66 @@ impl Manager {
             .iter()
             .filter(|p| !p.collections.is_empty() && !self.slots.lock_recover().direct.contains_key(&p.key))
         {
-            log::info!(
-                "Logitech {} ({:04x}) on its {}: {}{}",
-                paths.model.name,
-                paths.model.product_id,
-                paths.model.connection,
-                paths.listed.join("; "),
-                paths.closed.as_deref().map(|why| format!(" ({why})")).unwrap_or_default()
-            );
+            let name = paths.target.log_name();
+            if paths.target.dynamic {
+                log::debug!(
+                    "Logitech {name} ({:04x}) on its {} (candidate): {}",
+                    paths.target.product_id,
+                    paths.target.connection,
+                    paths.listed.join("; ")
+                );
+            } else {
+                log::info!(
+                    "Logitech {name} ({:04x}) on its {}: {}{}",
+                    paths.target.product_id,
+                    paths.target.connection,
+                    paths.listed.join("; "),
+                    paths.closed.as_deref().map(|why| format!(" ({why})")).unwrap_or_default()
+                );
+            }
         }
         for paths in direct.iter().filter(|p| !p.collections.is_empty()) {
             let (known, reached) = {
                 let mut guard = self.slots.lock_recover();
                 let slots = &mut *guard;
                 let state = slots.direct.entry(paths.key.clone()).or_insert_with(|| {
-                    changed = true;
-                    DirectState { device: None, reached: None, answers: Vec::new(), last_try: None, denied: false }
+                    if !paths.target.dynamic {
+                        changed = true;
+                    }
+                    DirectState {
+                        device: None,
+                        reached: None,
+                        answers: Vec::new(),
+                        last_try: None,
+                        denied: false,
+                        dynamic: paths.target.dynamic,
+                        attempts: 0,
+                        give_up: false,
+                    }
                 });
                 let open =
                     state.reached.as_ref().and_then(|r| slots.logitech.get(r)).is_some_and(|(w, _)| w.is_alive());
                 let wait = if state.device.is_some() { DIRECT_REOPEN } else { DIRECT_RETRY };
-                if open || state.last_try.is_some_and(|t| t.elapsed() < wait) {
+                if state.give_up || open || state.last_try.is_some_and(|t| t.elapsed() < wait) {
                     continue;
                 }
                 state.last_try = Some(Instant::now());
                 (state.device.clone(), state.reached.clone())
             };
-            let name = paths.model.name;
+            let name = paths.target.log_name();
             let mut answers = Vec::new();
             let mut denied = false;
+            let mut saw_non_hidpp2 = false;
             let mut found: Option<(CString, HidppDevice, u8)> = None;
             match (&known, &reached) {
                 // Read before: opened again where it answered.
                 (Some(_), Some((path, index))) => {
-                    let info = paths.collections.iter().find(|c| c.path() == path.as_c_str());
-                    let opened =
-                        info.ok_or(Error::NotConnected).and_then(|info| open_channel(api, info)).and_then(|dev| {
-                            if paths.model.bluetooth {
+                    let info = paths.collections.iter().find(|(c, _, _)| c.path() == path.as_c_str());
+                    let opened = info
+                        .ok_or(Error::NotConnected)
+                        .and_then(|(info, _, _)| open_channel(api, info))
+                        .and_then(|dev| {
+                            if paths.target.bluetooth {
                                 HidppDevice::over_bluetooth(dev, true)
                             } else {
                                 HidppDevice::new(dev, *index, true)
@@ -1810,46 +1927,62 @@ impl Manager {
                     }
                 }
                 _ => {
-                    for info in &paths.collections {
-                        let label = format!("usage page {:04x}, usage {:04x}", info.usage_page(), info.usage());
+                    for (info, page, usage) in &paths.collections {
+                        let label = format!("usage page {page:04x}, usage {usage:04x}");
                         if let Err(error) = open_channel(api, info) {
                             denied |= is_permission_error(&error);
                             answers.push(format!("{label}: could not open it: {}", open_error_message(error)));
                             continue;
                         }
                         let mut open = || open_channel(api, info).map(|d| Box::new(d) as Box<dyn Transport>);
-                        if let Some((dev, index)) =
-                            direct::connect(&mut open, &label, paths.model.bluetooth, &mut answers)
-                        {
-                            found = Some((info.path().to_owned(), dev, index));
-                            break;
+                        match direct::connect_probe(&mut open, &label, paths.target.bluetooth, &mut answers) {
+                            Ok((dev, index)) => {
+                                found = Some((info.path().to_owned(), dev, index));
+                                break;
+                            }
+                            Err(direct::ProbeFailure::NotHidpp2) => saw_non_hidpp2 = true,
+                            Err(direct::ProbeFailure::NoAnswer) => {}
                         }
                     }
                 }
             }
             let mut device = known;
             let mut opened = None;
+            let mut give_up = false;
             if let Some((path, mut dev, index)) = found {
                 if device.is_none() {
                     match UnsupportedDevice::read(&mut dev, index) {
                         Ok(mut read) => {
-                            // Only a model marked `drive` gets what a keyboard behind a receiver gets.
-                            read.read_only = !paths.model.drive;
-                            log::info!(
-                                "Logitech {name} ({:04x}) on its {}: {}, read by its features{}",
-                                paths.model.product_id,
-                                paths.model.connection,
-                                read.label(),
-                                if read.read_only { ", read-only" } else { ", experimental" }
-                            );
-                            device = Some(read);
+                            // Receivers (kind 7) and headsets (kind 8) are out of scope for dynamic direct devices.
+                            if paths.target.dynamic && matches!(read.kind, Some(7 | 8)) {
+                                log::debug!(
+                                    "Logitech {name} ({:04x}) on its {}: HID++ kind {:?} is out of scope",
+                                    paths.target.product_id,
+                                    paths.target.connection,
+                                    read.kind
+                                );
+                                give_up = true;
+                            } else {
+                                // Dynamically discovered devices are always strictly read-only; only a static model
+                                // marked `drive` gets what a keyboard behind a receiver gets.
+                                read.read_only = paths.target.dynamic || !paths.target.drive;
+                                log::info!(
+                                    "Logitech {name} ({:04x}) on its {}: {}, read by its features{}{}",
+                                    paths.target.product_id,
+                                    paths.target.connection,
+                                    read.label(),
+                                    if read.read_only { ", read-only" } else { ", experimental" },
+                                    if paths.target.dynamic { " (discovered dynamically)" } else { "" }
+                                );
+                                device = Some(read);
+                            }
                         }
                         Err(error) => answers.push(format!("reading it: {error}")),
                     }
                 }
                 if let Some(read) = &device {
                     // What it keeps about its lights and G keys, as for a keyboard behind a receiver.
-                    let (lights, keys) = if paths.model.drive {
+                    let (lights, keys) = if !paths.target.dynamic && paths.target.drive {
                         let lights =
                             self.logitech_lights.lock_recover().entry(read.settings_key()).or_default().clone();
                         (lights, self.logitech_keys.clone())
@@ -1863,18 +1996,35 @@ impl Manager {
                         Err(error) => answers.push(format!("opening it: {error}")),
                     }
                 }
-                let mut slots = self.slots.lock_recover();
-                if let Some(state) = slots.direct.get_mut(&paths.key) {
-                    state.reached = Some((path, index));
+                if !give_up {
+                    let mut slots = self.slots.lock_recover();
+                    if let Some(state) = slots.direct.get_mut(&paths.key) {
+                        state.reached = Some((path, index));
+                    }
                 }
             }
             let mut slots = self.slots.lock_recover();
             if let Some((path, index, task)) = opened {
                 let worker = Worker::spawn("perihub-logitech", task);
-                slots.logitech.insert((path, index), (worker, paths.model.product_id));
+                slots.logitech.insert((path, index), (worker, paths.target.product_id));
                 changed = true;
             }
             let Some(state) = slots.direct.get_mut(&paths.key) else { continue };
+            if give_up {
+                state.give_up = true;
+                continue;
+            }
+            let visible = !paths.target.dynamic || device.is_some();
+            if paths.target.dynamic && device.is_none() {
+                if saw_non_hidpp2 && !denied {
+                    state.give_up = true;
+                } else if !paths.target.bluetooth && !denied {
+                    state.attempts = state.attempts.saturating_add(1);
+                    if state.attempts >= DYNAMIC_USB_MAX_TRIES {
+                        state.give_up = true;
+                    }
+                }
+            }
             if state.device != device {
                 state.device = device;
                 changed = true;
@@ -1882,38 +2032,51 @@ impl Manager {
             // A device opened again where it answered keeps what it answered the first time.
             if !answers.is_empty() && state.answers != answers {
                 if state.answers.is_empty() || state.device.is_none() {
-                    log::info!("Logitech {name}: {}", answers.join("; "));
+                    if visible {
+                        log::info!("Logitech {name}: {}", answers.join("; "));
+                    } else {
+                        log::debug!("Logitech {name}: {}", answers.join("; "));
+                    }
                 }
                 state.answers = answers;
-                changed = true;
+                if visible {
+                    changed = true;
+                }
             }
             if state.denied != denied {
                 state.denied = denied;
-                changed = true;
+                if visible {
+                    changed = true;
+                }
             }
         }
         changed
     }
 
-    /// The Logitech devices on their own USB connection, in the shape of a receiver's report: the
-    /// page and the test report show them as a device behind one.
+    /// The Logitech devices on their own USB or Bluetooth connection, in the shape of a receiver's
+    /// report: the page and the test report show them as a device behind one. Dynamically discovered
+    /// devices appear here once they answer HID++ 2.0, or on Linux when their HID++ node is
+    /// transparently kept closed because it carries keyboard typing.
     fn direct_reports(&self, direct: &[DirectPaths]) -> Vec<ReceiverReport> {
         let slots = self.slots.lock_recover();
         direct
             .iter()
-            .map(|paths| {
+            .filter_map(|paths| {
                 let state = slots.direct.get(&paths.key);
+                if paths.target.dynamic && !paths.blocked_typing && !state.is_some_and(|s| s.device.is_some()) {
+                    return None;
+                }
                 let open = |r: &(CString, u8)| slots.logitech.get(r).is_some_and(|(w, _)| w.is_alive());
                 let open_slots = state.and_then(|s| s.reached.clone()).filter(open).map(|(_, i)| vec![i]);
                 let mut answers: Vec<String> = paths.closed.iter().cloned().collect();
                 answers.extend(state.iter().flat_map(|s| s.answers.iter().cloned()));
                 let device = state.and_then(|s| s.device.clone()).unwrap_or_else(|| {
                     let why = paths.closed.clone().unwrap_or_else(|| "no HID++ answer yet".into());
-                    direct::not_read(paths.model, why)
+                    paths.target.not_read(why)
                 });
-                ReceiverReport {
-                    product_id: paths.model.product_id,
-                    name: paths.model.connection,
+                Some(ReceiverReport {
+                    product_id: paths.target.product_id,
+                    name: paths.target.connection,
                     collections: paths.listed.clone(),
                     bolt: false,
                     unifying: false,
@@ -1925,7 +2088,7 @@ impl Manager {
                     unopened: Vec::new(),
                     direct: true,
                     descriptors: paths.descriptors.clone(),
-                }
+                })
             })
             .collect()
     }
@@ -3278,6 +3441,52 @@ mod tests {
         assert!(!manager.sync_corsair_status(), "already synced after polling undo");
 
         let _ = worker.call(|m| m.close());
+    }
+
+    #[test]
+    fn dynamically_discovered_direct_devices_are_removed_from_report_devices_without_affecting_others() {
+        let make_report_dev = |vendor_id: u16, product_id: u16, product: &str| ReportDevice {
+            vendor_id,
+            product_id,
+            manufacturer: Some("Logitech".into()),
+            product: Some(product.into()),
+            bus: "USB",
+            collections: Vec::new(),
+            release: None,
+            usb_interfaces: None,
+            descriptors: Vec::new(),
+            feature_reports: None,
+        };
+        let mut report = vec![
+            make_report_dev(LOGITECH, 0xC399, "Dynamic Keyboard"),
+            make_report_dev(LOGITECH, 0xB099, "Dynamic BT Mouse"),
+            make_report_dev(LOGITECH, 0xC077, "USB Optical Mouse"),
+            make_report_dev(0x1234, 0xC399, "Same PID Other Vendor"),
+        ];
+        let direct_report = |product_id: u16, direct: bool| ReceiverReport {
+            product_id,
+            name: "USB cable",
+            collections: Vec::new(),
+            bolt: false,
+            unifying: false,
+            reachable: true,
+            denied: false,
+            slots: Vec::new(),
+            open_slots: Vec::new(),
+            unsupported: Vec::new(),
+            unopened: Vec::new(),
+            direct,
+            descriptors: Vec::new(),
+        };
+        let receivers = vec![
+            direct_report(0xC399, true),
+            direct_report(0xB099, true),
+            // A non-direct receiver entry never suppresses an unknown device id.
+            direct_report(0xC077, false),
+        ];
+        filter_direct_from_report_devices(&mut report, &receivers);
+        let kept: Vec<(u16, u16)> = report.iter().map(|d| (d.vendor_id, d.product_id)).collect();
+        assert_eq!(kept, [(LOGITECH, 0xC077), (0x1234, 0xC399)]);
     }
 
     #[test]

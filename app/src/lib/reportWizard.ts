@@ -110,7 +110,7 @@ export function candidates(status: DeviceStatus, unknown: ReportDevice[]): Candi
       list.push({
         id: `logitech:${hex(receiver.product_id)}-${device.slot}`,
         name: `Logitech ${device.name ?? kindName(device.kind, english)}`,
-        state: device.dpi && !device.onboard ? "Experimental" : "Read-only",
+        state: !device.read_only && device.dpi && !device.onboard ? "Experimental" : "Read-only",
         kind: logitechKind(device.kind),
         target: { type: "logitech", receiver, device },
       });
@@ -128,9 +128,12 @@ export function candidates(status: DeviceStatus, unknown: ReportDevice[]): Candi
       });
     }
   }
-  const qmk = status.qmk.map((k) => k.key);
+  const shown = new Set([
+    ...status.qmk.map((k) => k.key),
+    ...status.receivers.filter((r) => r.direct).map((r) => `046d:${hex(r.product_id)}`),
+  ]);
   for (const device of unknown) {
-    if (qmk.includes(reportUsbId(device))) continue;
+    if (shown.has(reportUsbId(device))) continue;
     // Not a mouse, keyboard or receiver (a headset, an audio card, a gamepad...): nothing to request, nothing to list.
     const request = requestVerdict(device);
     if (request.kind === "not-input") continue;
@@ -638,13 +641,13 @@ export function deviceMeta(c: Candidate): DeviceFacts {
       const d = tg.device;
       const receiver = "046d:" + hex(r.product_id);
       return {
-        usb: d.wireless_id == null ? receiver : "046d:" + hex(d.wireless_id),
+        usb: r.direct || d.wireless_id == null ? receiver : "046d:" + hex(d.wireless_id),
         receiver: r.direct ? null : receiver,
         slot: r.direct ? null : d.slot,
         kind,
         brand: "Logitech",
         name: c.name,
-        connection: r.direct ? "usb" : "receiver",
+        connection: r.direct ? (/bluetooth/i.test(r.name) ? "bluetooth" : "usb") : "receiver",
       };
     }
     case "receiver": {
