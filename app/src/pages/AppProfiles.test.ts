@@ -303,8 +303,13 @@ describe("App profiles", () => {
     await open("Change…");
     await flush();
     const running = screen.getByRole("group", { name: "Open now" });
-    expect([...running.querySelectorAll("button")].map((b) => b.title)).toEqual([rivals.exe, ""]);
-    await fireEvent.click(running.querySelector("button")!);
+    expect([...running.querySelectorAll("button")].map((b) => b.title)).toEqual([rivals.exe]);
+    // Esc closes the list first, then the dialog.
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("group", { name: "Open now" })).toBeNull();
+    await open("Change…");
+    await flush();
+    await fireEvent.click(screen.getByTitle(rivals.exe));
     await new Promise((r) => setTimeout(r, 450));
     expect(lastSaved()).toMatchObject({ pinned: "Marvel.exe", rules: [{ app: "Marvel.exe", path: rivals.exe, mouse_profile: 2 }] });
     await open("Remove rule");
@@ -452,6 +457,7 @@ describe("App profiles", () => {
     await open("Choose the program…");
     await flush();
     expect(program().textContent).toContain("tool.exe");
+    await open("Change…");
     await open("Choose the program…");
     await flush();
     expect(api.chooseApp).toHaveBeenLastCalledWith(undefined);

@@ -41,8 +41,10 @@
   let picked = $state<{ rule: number } | { id: string } | "desktop" | null>(null);
   /** The mouse has no profile left for the app in the dialog: which one to take over is asked. */
   let full = $state(false);
-  /** The programs open now, while another program is being chosen. */
-  let openNow = $state<InstalledGame[] | null>(null);
+  /** Where the list to choose another program is, under its button, while it is open. */
+  let choosing = $state<{ top: number; right: number; height: number } | null>(null);
+  let chooser = $state<HTMLElement>();
+  let openNow = $state<InstalledGame[]>([]);
   /** What changing the icon did on the Windows desktop. */
   let iconChange = $state<IconChange | null>(null);
   /** The programs used lately, as Windows knows them. */
@@ -222,7 +224,7 @@
   $effect(() => {
     void about;
     full = false;
-    openNow = null;
+    choosing = null;
   });
   $effect(() => {
     if (!picked) iconChange = null;
@@ -432,16 +434,25 @@
   function useProgram({ app: program, exe, folder }: InstalledGame) {
     if (app) edit(app, { app: program, exe, folder });
     else if (rule) replace(rule, { app: program, path: exe ?? undefined, folder: folder ?? undefined });
-    openNow = null;
+    choosing = null;
     loadIcons([program]);
   }
 
-  function showOpen() {
-    if (openNow) openNow = null;
-    else api.openApps().then((all) => {
+  /** Fixed on the window: the dialog would cut it off. */
+  function showPrograms(button: HTMLElement) {
+    if (choosing) return void (choosing = null);
+    const at = button.getBoundingClientRect();
+    choosing = { top: at.bottom + 6, right: window.innerWidth - at.right, height: Math.max(120, window.innerHeight - at.bottom - 22) };
+    api.openApps().then((all) => {
       openNow = all.filter((a) => !isSelf(a.app));
       loadIcons(openNow.map((a) => a.app));
     }, () => (openNow = []));
+  }
+
+  function escape() {
+    if (!choosing) return close();
+    choosing = null;
+    chooser?.querySelector("button")?.focus();
   }
 
   const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -469,7 +480,11 @@
   const value = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).value;
 </script>
 
-<svelte:window onkeydown={(e) => { if (e.key === "Escape" && picked) close(); }} />
+<svelte:window
+  onkeydown={(e) => { if (e.key === "Escape" && picked) escape(); }}
+  onpointerdown={(e) => { if (!chooser?.contains(e.target as Node)) choosing = null; }}
+  onresize={() => (choosing = null)}
+/>
 
 {#snippet picture(app: string, name: string)}
   {#if icons[app]}<img class="icon" src={icons[app]} alt="" />{:else}<span class="icon none" aria-hidden="true">{name[0]?.toUpperCase()}</span>{/if}
@@ -618,7 +633,7 @@
         <div class="backdrop" role="presentation" onpointerdown={(e) => { if (e.target === e.currentTarget) close(); }}>
           <div class="dialog" class:one={!open} role="dialog" aria-modal="true" aria-label={t("settings.appProfiles.edit", { name: title })} use:trapFocus>
             <button class="ghost x" aria-label={t("dialogs.close")} title={t("dialogs.close")} onclick={close}><Icon name="close" /></button>
-            <div class="body">
+            <div class="body" onscroll={() => (choosing = null)}>
               {#if open}
                 <div class="who">
                   {@render picture(open.app, title)}
@@ -732,17 +747,23 @@
                           <span class="small muted">{t("settings.appProfiles.biggest")}</span>
                         {/if}
                       </div>
-                      <button aria-expanded={!!openNow} onclick={showOpen}>{t("settings.appProfiles.change")}</button>
-                    </div>
-                    {#if openNow}
-                      <div class="menu" role="group" aria-labelledby="open-title">
-                        {#if openNow.length}<span id="open-title" class="small muted">{t("settings.appProfiles.openNow")}</span>{/if}
-                        {#each openNow as a (a.exe ?? a.app)}
-                          <button title={a.exe} onclick={() => useProgram(a)}>{@render picture(a.app, a.name)}{a.app}</button>
-                        {/each}
-                        <button onclick={() => choose(false)}>{t("settings.appProfiles.browse")}</button>
+                      <div bind:this={chooser}>
+                        <button class="other" aria-expanded={!!choosing} aria-controls="programs" onclick={(e) => showPrograms(e.currentTarget)}>{t("settings.appProfiles.change")}<Icon name="down" size={14} /></button>
+                        {#if choosing}
+                          <div id="programs" class="programs" style:top="{choosing.top}px" style:right="{choosing.right}px" style:max-height="{choosing.height}px">
+                            <button onclick={() => { choosing = null; choose(false); }}>{t("settings.appProfiles.browse")}</button>
+                            {#if openNow.length}
+                              <div class="recent" role="group" aria-labelledby="open-title">
+                                <span id="open-title" class="muted small">{t("settings.appProfiles.openNow")}</span>
+                                {#each openNow as a (a.exe ?? a.app)}
+                                  <button title={a.exe} onclick={() => useProgram(a)}>{@render picture(a.app, a.name)}<span>{a.app}</span></button>
+                                {/each}
+                              </div>
+                            {/if}
+                          </div>
+                        {/if}
                       </div>
-                    {/if}
+                    </div>
                   {:else}
                     <label class="field">{t("settings.appProfiles.program")}
                       <input list="recent-apps" placeholder={t("settings.appProfiles.windowClass2")} value={open.app} onchange={(e) => setProgram(value(e))} />
@@ -869,6 +890,12 @@
   .line > div:first-child { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
   .line > :last-child { flex: none; }
   .line select { width: 130px; }
+  .other { display: flex; align-items: center; gap: 8px; }
+  .programs { position: fixed; z-index: 2; display: flex; flex-direction: column; width: 290px; padding: 8px; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--panel-2); box-shadow: var(--shadow-modal); scrollbar-width: thin; }
+  .programs button { display: flex; flex: none; align-items: center; gap: 10px; padding: 9px 10px; border: none; border-radius: 8px; background: transparent; font-weight: 500; text-align: left; }
+  .programs button:is(:hover, :focus-visible) { background: var(--panel-3); }
+  .programs button span { min-width: 0; overflow-wrap: anywhere; }
+  .programs .icon { object-fit: contain; }
   .good { color: var(--ok); }
   .chips, .menu { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .chips { margin-top: 4px; }
