@@ -225,6 +225,7 @@ export default {
   "devices.layout.shapeRead": "Kształt odczytany z klawiatury ({read})",
   "devices.layout.shapeSystem": "Kształt z układu systemu",
   "devices.layout.shapeYou": "Kształt ustawiony przez Ciebie",
+  "devices.layout.sizeGuess": "Klawiatura nie podaje swojego rozmiaru: wybierz go.",
   "devices.layout.sizeKeys": "na podstawie klawiszy zgłaszanych przez klawiaturę",
   "devices.layout.sizeModel": "na podstawie nazwy modelu",
   "devices.layout.sizeYou": "ustawiony przez ciebie (wykryty: {detected})",
