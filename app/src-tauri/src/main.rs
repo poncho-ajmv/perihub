@@ -475,6 +475,7 @@ fn main() {
             github::github_sign_in_cancel,
             github::github_sign_out,
             github::github_create_issue,
+            github::github_create_comment,
             github::github_open,
             github::github_open_issue,
             save_test::save_test_begin,

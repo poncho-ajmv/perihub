@@ -15,6 +15,7 @@
   import { userNames } from "../lib/redact";
   import { machineReportBlock } from "../lib/machineReport";
   import { deviceRequestAddress, reportVersion } from "../lib/testReport";
+  import { isGenericDeviceName } from "../lib/genericDeviceName";
   import { stateStatus } from "../lib/status";
   import Status from "../components/Status.svelte";
   import { readOnly, writeLogLines } from "../lib/readOnly.svelte";
@@ -126,6 +127,11 @@
   let readId = 0;
   /** The program a user named for a device PeriHub sees no settings channel on, by device: with it, the device can be picked. */
   let sure = $state<Record<string, string>>({});
+  /** Optional retail brand/model and official software typed for unknown devices with generic USB names. */
+  let exactModels = $state<Record<string, string>>({});
+  let officialSoftware = $state<Record<string, string>>({});
+  const effectiveModel = (id: string) => (exactModels[id] ?? "").trim();
+  const effectiveSoftware = (id: string) => (officialSoftware[id] ?? sure[id] ?? "").trim();
 
   const list = $derived(candidates(status, unknown ?? []));
   /** A device that shows only standard interfaces: not picked until the user says its software changes settings. */
@@ -173,7 +179,15 @@
   const form = $derived(
     probed && version
       ? prepareForm(
-          formAddress(probed.candidate, probed.live, version, system, unknownDevice ? recorded : null, sure[probed.candidate.id] ?? ""),
+          formAddress(
+            probed.candidate,
+            probed.live,
+            version,
+            system,
+            unknownDevice ? recorded : null,
+            effectiveSoftware(probed.candidate.id),
+            effectiveModel(probed.candidate.id),
+          ),
           extra,
           names,
           writes && probed.candidate.target.type !== "unknown" ? writeLogLines(writes, readOnly.on) : [],
@@ -182,16 +196,18 @@
       : null,
   );
   const paste = $derived(form ? needsPaste(form) : false);
+  const askGeneric = $derived(probed?.candidate.target.type === "unknown" && isGenericDeviceName(probed.candidate.name));
   /** What "Send to GitHub" sends, with the same headings as the form and the block last (issueDraft). A device request
    * goes whole: the link's limit, which shortens its details in the form above, does not apply to an issue sent from
    * the app. */
   const draft = $derived.by(() => {
     if (!form || !probed) return null;
     const tg = probed.candidate.target;
+    const id = probed.candidate.id;
     const sending =
       tg.type === "unknown"
         ? prepareForm(
-            deviceRequestAddress(tg.device, version, system, unknownDevice ? recorded : null, sure[probed.candidate.id] ?? ""),
+            deviceRequestAddress(tg.device, version, system, unknownDevice ? recorded : null, effectiveSoftware(id), effectiveModel(id)),
             extra,
             names,
           )
@@ -417,6 +433,36 @@
 </script>
 
 
+{#snippet genericPrompt()}
+  {#if probed && askGeneric}
+    <div class="card col generic-fields">
+      <span class="small muted">{t("settings.report.genericHint")}</span>
+      <div class="row wrap generic-inputs">
+        <label class="col grow">
+          <span class="small">{t("settings.report.exactModel")}</span>
+          <input
+            type="text"
+            maxlength="80"
+            bind:value={exactModels[probed.candidate.id]}
+            placeholder={t("settings.report.exactModelPlaceholder")}
+          />
+        </label>
+        {#if !sure[probed.candidate.id]}
+          <label class="col grow">
+            <span class="small">{t("settings.report.officialSoftware")}</span>
+            <input
+              type="text"
+              maxlength="80"
+              bind:value={officialSoftware[probed.candidate.id]}
+              placeholder={t("settings.report.officialSoftwarePlaceholder")}
+            />
+          </label>
+        {/if}
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet preview()}
   {#if form}
     <div class="card col">
@@ -568,6 +614,7 @@
     {t("settings.wizard.previewNote")}
   </div>
   {#if noTest}<p class="muted small">{t("settings.wizard.save.none", { name: deviceName, why: t(noTest) })}</p>{/if}
+  {@render genericPrompt()}
   {@render preview()}
   <div class="row nav">
     <button type="button" onclick={() => move(-1)}>{t("settings.wizard.back")}</button>
@@ -710,6 +757,7 @@
       </div>
     {/if}
   {/if}
+  {@render genericPrompt()}
   {@render preview()}
   {#snippet byForm(primary: boolean, busy: boolean)}
     <button type="button" disabled={!form} onclick={copy}>{copied ? t("settings.testReport.copied") : t("settings.report.copy")}</button>
@@ -717,7 +765,7 @@
       {primary ? (paste ? t("settings.wizard.copyOpen") : t("settings.wizard.openForm")) : t("settings.github.formInstead")}
     </button>
   {/snippet}
-  <GithubSend {draft} fallback={byForm} bind:available={canSend} />
+  <GithubSend {draft} deviceKey={probed ? deviceKey(probed.candidate) : undefined} fallback={byForm} bind:available={canSend} />
   <div class="row wrap nav">
     <button type="button" onclick={() => move(-1)}>{t("settings.wizard.back")}</button>
   </div>
@@ -805,6 +853,20 @@
     border-color: var(--accent);
     background: var(--accent);
     box-shadow: inset 0 0 0 3px var(--panel);
+  }
+
+  .generic-fields {
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .generic-inputs {
+    gap: 10px;
+  }
+
+  .generic-inputs label {
+    gap: 4px;
+    min-width: 180px;
   }
 
   .device.picked {
