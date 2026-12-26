@@ -261,17 +261,9 @@
     return profiles.rules[i];
   }
 
-  function setMouse(n: number | null) {
+  function setMouse(n: number) {
     full = false;
-    if (app) {
-      if (n === null) return;
-      ruleFor(app.app, app).mouse_profile = n;
-    } else if (!rule) profiles.other_mouse_profile = n;
-    else if (n !== null) rule.mouse_profile = n;
-    else {
-      const back = letGo(rule);
-      if (back) picked = { id: back.id };
-    }
+    (rule ?? ruleFor(app!.app, app!)).mouse_profile = n;
     changed();
   }
 
@@ -314,7 +306,7 @@
     const before = profiles.rules.filter((r) => r.mouse_profile === n);
     setMouse(n);
     changeOthers(() => before.forEach(letGo));
-    if (choosing && profileEnabled(n)) configure(n);
+    if (profileEnabled(n)) configure(n);
   }
 
   function share(id: string) {
@@ -339,8 +331,8 @@
     }
   }
 
-  /** The app chosen from the page of the mouse: to its profile, or to a new one. The dialog only opens when
-   * something has to be answered: which profile to take over, or to turn on the one that is off. */
+  /** To the profile of an app, or to a new one. The dialog only stays, or opens, when something has to be
+   * answered: which profile to take over, or to turn on the one that is off. */
   async function give(to: typeof picked) {
     picked = to;
     // What the dialog asked about another app is cleared first.
@@ -700,7 +692,7 @@
                   <p class="muted small">{t("settings.appProfiles.outsideNote")}</p>
                   {#if mouseProfiles}
                     <label class="field">{t("settings.appProfiles.colMouse")}
-                      <select value={String(slot ?? "")} onchange={(e) => setMouse(Number(value(e)) || null)}>
+                      <select value={String(slot ?? "")} onchange={(e) => { profiles.other_mouse_profile = Number(value(e)) || null; changed(); }}>
                         <option value="">{t("settings.appProfiles.goBack")}</option>
                         {#each { length: mouseProfiles }, i (i)}<option value={String(i + 1)} disabled={!profileEnabled(i + 1)}>{profileLabel(i + 1)}</option>{/each}
                       </select>
@@ -708,18 +700,7 @@
                     {#if onslot}<button class="primary wide" onclick={() => configure(desktopSlot)}>{t("settings.appProfiles.configure")}</button>{/if}
                   {/if}
                 {:else if mouseProfiles}
-                  {@const mine = !!slot || full}
                   <h2>{t("settings.appProfiles.colMouse")}</h2>
-                  <div class="two" role="radiogroup" aria-label={t("settings.appProfiles.colMouse")}>
-                    <label class:on={!mine}>
-                      <input type="radio" name="mouse-profile" checked={!mine} onchange={() => setMouse(null)} />
-                      {!rule || (!rule.lighting && installed(rule.app)) ? t("settings.appProfiles.sameAsDesktop") : t("settings.appProfiles.dontChange")}
-                    </label>
-                    <label class:on={mine}>
-                      <input type="radio" name="mouse-profile" checked={mine} onchange={own} />{t("settings.appProfiles.own")}
-                    </label>
-                  </div>
-
                   {#if full}
                     <div class="menu" role="group" aria-labelledby="full-title">
                       <span id="full-title" class="small">{t("settings.appProfiles.full")}</span>
@@ -727,8 +708,10 @@
                         <button onclick={() => takeOver(r.mouse_profile!)}>{@render picture(r.app, nameOf(r))}{nameOf(r)}</button>
                       {/each}
                     </div>
-                  {:else if slot}
-                    {#if onslot}<button class="primary wide" onclick={() => configure(slot!)}>{t("settings.appProfiles.configure")}</button>{/if}
+                  {:else}
+                    <button class="primary wide" onclick={() => (slot ? configure(slot) : give(picked))}>{t("settings.appProfiles.configure")}</button>
+                  {/if}
+                  {#if slot && !full}
                     {#if !profileEnabled(slot)}
                       <div class="notice warn ask"><span>{t("settings.appProfiles.slotOff")}</span><button onclick={() => turnOn(slot!)}>{t("settings.appProfiles.turnOn")}</button></div>
                     {:else if pinnedRule && pinnedRule !== rule}
@@ -908,12 +891,6 @@
   .pick input { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 0; cursor: pointer; }
   .what { display: flex; flex: 1; flex-direction: column; gap: 14px; min-width: 0; padding: 28px; }
   :is(.who, .what) > * { flex: none; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .two label { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; }
-  .two label:hover { background: var(--panel-2); }
-  .two label.on { border-color: var(--accent); background: var(--selection); }
-  .two label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .two input { flex: none; accent-color: var(--accent); }
   .wide { width: 100%; min-height: 46px; }
   .ask { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
   .ask button { flex: none; }

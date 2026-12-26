@@ -222,8 +222,6 @@ export default {
   "settings.appProfiles.done": "Gotowe",
   "settings.appProfiles.folders": "Przeszukiwane foldery:",
   "settings.appProfiles.forget": "Nie przeszukuj już {folder}",
-  "settings.appProfiles.sameAsDesktop": "Ten z pulpitu",
-  "settings.appProfiles.own": "Własny",
   "settings.appProfiles.configure": "Skonfiguruj profil",
   "settings.appProfiles.configureShort": "Konfiguruj",
   "settings.appProfiles.autoOff": "Automatyczne przełączanie jest wyłączone: ten profil nie będzie używany.",

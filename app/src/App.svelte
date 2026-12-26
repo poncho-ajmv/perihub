@@ -668,7 +668,7 @@
       {:else if page === "tester"}
         <MouseTester />
       {:else if page === "profiles"}
-        <AppProfiles {status} onslot={(n, app) => openProfile("dpi", n, app)} />
+        <AppProfiles {status} onslot={(n, app) => openProfile("buttons", n, app)} />
       {:else if page === "game-lighting"}
         <GameLighting />
       {:else if page === "settings"}

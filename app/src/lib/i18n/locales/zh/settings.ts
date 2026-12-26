@@ -216,8 +216,6 @@ export default {
   "settings.appProfiles.done": "完成",
   "settings.appProfiles.folders": "已扫描的文件夹：",
   "settings.appProfiles.forget": "停止扫描 {folder}",
-  "settings.appProfiles.sameAsDesktop": "与桌面相同",
-  "settings.appProfiles.own": "专用配置文件",
   "settings.appProfiles.configure": "设置配置文件",
   "settings.appProfiles.configureShort": "设置",
   "settings.appProfiles.autoOff": "自动切换已关闭：不会使用此配置文件。",

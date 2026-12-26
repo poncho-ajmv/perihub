@@ -220,8 +220,6 @@ export default {
   "settings.appProfiles.done": "Pronto",
   "settings.appProfiles.folders": "Pastas verificadas:",
   "settings.appProfiles.forget": "Parar de verificar {folder}",
-  "settings.appProfiles.sameAsDesktop": "O da área de trabalho",
-  "settings.appProfiles.own": "Um próprio",
   "settings.appProfiles.configure": "Configurar perfil",
   "settings.appProfiles.configureShort": "Configurar",
   "settings.appProfiles.autoOff": "A troca automática está desligada: este perfil não será usado.",

@@ -220,8 +220,6 @@ export default {
   "settings.appProfiles.done": "Listo",
   "settings.appProfiles.folders": "Carpetas escaneadas:",
   "settings.appProfiles.forget": "Dejar de escanear {folder}",
-  "settings.appProfiles.sameAsDesktop": "El del escritorio",
-  "settings.appProfiles.own": "Uno propio",
   "settings.appProfiles.configure": "Configurar perfil",
   "settings.appProfiles.configureShort": "Configurar",
   "settings.appProfiles.autoOff": "El cambio automático está apagado: este perfil no se va a usar.",

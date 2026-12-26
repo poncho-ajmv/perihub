@@ -218,8 +218,6 @@ export default {
   "settings.appProfiles.done": "Bitti",
   "settings.appProfiles.folders": "Taranan klasörler:",
   "settings.appProfiles.forget": "{folder} klasörünü taramayı bırak",
-  "settings.appProfiles.sameAsDesktop": "Masaüstününki",
-  "settings.appProfiles.own": "Kendine ait",
   "settings.appProfiles.configure": "Profili ayarla",
   "settings.appProfiles.configureShort": "Ayarla",
   "settings.appProfiles.autoOff": "Otomatik geçiş kapalı: bu profil kullanılmayacak.",

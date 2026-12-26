@@ -220,8 +220,6 @@ export default {
   "settings.appProfiles.done": "Terminé",
   "settings.appProfiles.folders": "Dossiers analysés :",
   "settings.appProfiles.forget": "Ne plus analyser {folder}",
-  "settings.appProfiles.sameAsDesktop": "Celui du bureau",
-  "settings.appProfiles.own": "Un profil à lui",
   "settings.appProfiles.configure": "Configurer le profil",
   "settings.appProfiles.configureShort": "Configurer",
   "settings.appProfiles.autoOff": "Le changement automatique est désactivé : ce profil ne sera pas utilisé.",

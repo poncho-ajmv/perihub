@@ -218,8 +218,6 @@ export default {
   "settings.appProfiles.done": "Fertig",
   "settings.appProfiles.folders": "Durchsuchte Ordner:",
   "settings.appProfiles.forget": "{folder} nicht mehr durchsuchen",
-  "settings.appProfiles.sameAsDesktop": "Das vom Desktop",
-  "settings.appProfiles.own": "Ein eigenes",
   "settings.appProfiles.configure": "Profil einrichten",
   "settings.appProfiles.configureShort": "Einrichten",
   "settings.appProfiles.autoOff": "Der automatische Wechsel ist aus: Dieses Profil wird nicht verwendet.",
