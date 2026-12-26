@@ -276,7 +276,7 @@ pub fn add_changelog_line(text: &str, line: &str) -> Result<String, String> {
 
 /// Runs `cargo xtask gen` as a new process: the tables it reads are compiled in, and one of them
 /// has just changed.
-fn regenerate() -> Result<(), String> {
+pub(crate) fn regenerate() -> Result<(), String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let status = Command::new(cargo)
         .args(["run", "--quiet", "--package", "xtask", "--", "gen"])
