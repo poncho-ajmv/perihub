@@ -777,6 +777,32 @@ class TestWorkflowSafetyAndIdempotency(unittest.TestCase):
             self.assertIn(expected, wf.text)
         self.assertIn('python3 tools/moderate.py "$GITHUB_EVENT_PATH" --apply', wf.text)
 
+    def test_triage_and_confirm_issue_comment_safety_and_summary(self) -> None:
+        triage_wf = self.workflows["triage.yml"]
+        confirm_wf = self.workflows["confirm.yml"]
+        self.assertEqual(set(triage_wf.triggers.keys()), {"issues", "issue_comment"})
+        # Never interpolate untrusted comment/issue body text into workflow YAML.
+        for forbidden in ("github.event.comment.body", "github.event.issue.body", "github.event.issue.title"):
+            self.assertNotIn(forbidden, triage_wf.text)
+            self.assertNotIn(forbidden, confirm_wf.text)
+        # Guard against PRs, closed issues, and bots on issue_comment.
+        for expected in (
+            "github.event.issue.pull_request == null",
+            "github.event.issue.state == 'open'",
+            "github.event.comment.user.type != 'Bot'",
+            "!endsWith(github.event.comment.user.login, '[bot]')",
+            '--summary "$GITHUB_STEP_SUMMARY"',
+            "comment_id",
+        ):
+            self.assertIn(expected, triage_wf.text)
+        # Confirm accepts optional comment_id on both triggers and validates it numerically + checks issue ownership.
+        self.assertIn("comment_id", confirm_wf.workflow_call_inputs)
+        self.assertFalse(confirm_wf.workflow_call_inputs["comment_id"])
+        self.assertIn("comment_id", confirm_wf.workflow_dispatch_inputs)
+        self.assertIn('case "$COMMENT_ID" in *[!0-9]*)', confirm_wf.text)
+        self.assertIn('[[ "$comment_issue" != */issues/"$ISSUE" ]]', confirm_wf.text)
+        self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', confirm_wf.text)
+
 
 if __name__ == "__main__":
     unittest.main()
