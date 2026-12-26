@@ -781,6 +781,8 @@
 {/if}
 
 <style>
+  .card { max-width: 860px; }
+
   .steps {
     display: flex;
     flex-wrap: wrap;
@@ -835,6 +837,7 @@
   }
 
   .device {
+    padding: 10px 16px;
     gap: 12px;
     text-align: left;
     width: 100%;
