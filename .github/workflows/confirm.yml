@@ -128,7 +128,11 @@ jobs:
           # The branch the device is on, found again here: the input only has to agree with it.
           branch=$(jq -r '.confirm.branch // empty' "$RUNNER_TEMP/triage.json")
           if [ -n "$branch" ]; then
-            [[ "$branch" =~ ^test/[A-Za-z0-9._/-]+$ ]] || { echo "::error::Not a test branch."; exit 1; }
+            if ! [[ "$branch" =~ ^test/[A-Za-z0-9._/-]+$ ]] \
+              || [[ "$branch" == *..* || "$branch" == *//* || "$branch" == */ || "$branch" == *.lock ]]; then
+              echo "::error::Not a test branch."
+              exit 1
+            fi
           fi
           if [ -n "$ASKED_BRANCH" ] && [ "$ASKED_BRANCH" != "$branch" ]; then
             echo "::error::The report points at ${branch:-no test branch}, not at $ASKED_BRANCH: nothing is done."
@@ -176,7 +180,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.decide.outputs.branch || 'main' }}
+          ref: main
 
       # Someone else's confirmation of the same thing is already waiting: nothing is made twice.
       - name: Branch name
@@ -188,8 +192,15 @@ jobs:
           [[ "$TARGET" =~ $shape ]] || { echo "::error::Not a USB id or a memory format."; exit 1; }
           if [ -n "$BASE_BRANCH" ]; then
             # The device is on a test branch: the commit goes there, nothing else is made.
-            [[ "$BASE_BRANCH" =~ ^test/[A-Za-z0-9._/-]+$ ]] || { echo "::error::Not a test branch."; exit 1; }
+            if ! [[ "$BASE_BRANCH" =~ ^test/[A-Za-z0-9._/-]+$ ]] \
+              || [[ "$BASE_BRANCH" == *..* || "$BASE_BRANCH" == *//* || "$BASE_BRANCH" == */ || "$BASE_BRANCH" == *.lock ]]; then
+              echo "::error::Not a test branch."
+              exit 1
+            fi
             [ "$KIND" = usb ] || { echo "::error::Only a device is confirmed on a test branch."; exit 1; }
+            git ls-remote --exit-code --heads origin "refs/heads/$BASE_BRANCH" > /dev/null
+            git fetch --no-tags --depth=1 origin "refs/heads/$BASE_BRANCH:refs/remotes/origin/$BASE_BRANCH"
+            git checkout -B "$BASE_BRANCH" "refs/remotes/origin/$BASE_BRANCH"
             echo "name=$BASE_BRANCH" >> "$GITHUB_OUTPUT"
             exit 0
           fi
