@@ -223,6 +223,7 @@ export default {
   "settings.appProfiles.sameAsDesktop": "Celui du bureau",
   "settings.appProfiles.own": "Un profil à lui",
   "settings.appProfiles.configure": "Configurer le profil",
+  "settings.appProfiles.configureShort": "Configurer",
   "settings.appProfiles.autoOff": "Le changement automatique est désactivé : ce profil ne sera pas utilisé.",
   "settings.appProfiles.slotOff": "Ce profil est désactivé sur la souris.",
   "settings.appProfiles.turnOn": "Activer",

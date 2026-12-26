@@ -326,6 +326,18 @@ describe("App profiles", () => {
     });
   });
 
+  it("goes from the tile of an app straight to its profile", async () => {
+    const onslot = vi.fn();
+    api.profiles.mockResolvedValue(windows({ profiles: { enabled: true, rules: [own("a.exe", 2), { ...own("b.exe", 2), mouse_profile: null }] } as ProfilesInfo["profiles"] }));
+    render(AppProfiles, { status: { ...status, mouse }, onslot });
+    await flush();
+    expect(screen.getAllByRole("button", { name: /^Set up the profile/ })).toHaveLength(1);
+    await open("Set up the profile: a.exe");
+    await flush();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onslot).toHaveBeenCalledExactlyOnceWith(2, "a.exe");
+  });
+
   it("uses one profile in several apps", async () => {
     api.profiles.mockResolvedValue(windows({ profiles: { enabled: true, rules: [own("a.exe", 2), own("b.exe", 3)] } }));
     api.installedApps.mockResolvedValue([word, rivals]);

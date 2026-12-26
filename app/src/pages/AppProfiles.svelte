@@ -328,8 +328,7 @@
   }
 
   /** To the page of the mouse, which reads the rules: they are saved first. */
-  async function configure(n: number) {
-    const program = rule?.app;
+  async function configure(n: number, program = rule?.app) {
     try {
       save.cancel();
       await api.setProfiles($state.snapshot(profiles));
@@ -508,13 +507,14 @@
   {#if icons[app]}<img class="icon" src={icons[app]} alt="" />{:else}<span class="icon none" aria-hidden="true">{name[0]?.toUpperCase()}</span>{/if}
 {/snippet}
 
-{#snippet tile(program: string, name: string, open: () => void, note: string | null, remove?: string, onremove?: () => void)}
+{#snippet tile(program: string, name: string, open: () => void, note: string | null, remove?: string, onremove?: () => void, onconfigure?: (() => void) | null)}
   <li class="tile">
     <button class="open" aria-haspopup={choosing ? undefined : "dialog"} title={program} onclick={open}>
       {@render picture(program, name)}
       <span class="name">{name}</span>
       {#if note}<span class="slot">{note}</span>{/if}
     </button>
+    {#if onconfigure}<button class="configure" aria-label={`${t("settings.appProfiles.configure")}: ${name}`} onclick={onconfigure}>{t("settings.appProfiles.configureShort")}</button>{/if}
     {#if remove}<button class="ghost off" aria-label={remove} title={remove} onclick={onremove}><Icon name="close" size={14} /></button>{/if}
   </li>
 {/snippet}
@@ -570,8 +570,10 @@
               </li>
               {#each profiles.rules as r, i (i)}
                 {@const name = nameOf(r)}
-                {@render tile(r.app, name, () => (picked = { rule: i }), r === pinnedRule ? t("settings.appProfiles.pinned") : r.mouse_profile ? t("settings.appProfiles.ownProfile") : (r.lighting ?? t("settings.appProfiles.dontChange")),
-                  `${t("settings.appProfiles.removeRule")}: ${name}`, () => (removing = r))}
+                {@const n = r.mouse_profile}
+                {@const direct = onslot && n && n <= mouseProfiles ? () => configure(n, r.app) : null}
+                {@render tile(r.app, name, () => (picked = { rule: i }), r === pinnedRule ? t("settings.appProfiles.pinned") : direct ? null : n ? t("settings.appProfiles.ownProfile") : (r.lighting ?? t("settings.appProfiles.dontChange")),
+                  `${t("settings.appProfiles.removeRule")}: ${name}`, () => (removing = r), direct)}
               {/each}
             </ul>
             {#if usesDisabledProfile}<p class="note muted small">{t("settings.appProfiles.disabledSkipped")}</p>{/if}
@@ -841,6 +843,8 @@
 
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
   .tile { position: relative; display: flex; }
+  .configure { position: absolute; right: 10px; bottom: 10px; left: 10px; min-height: 32px; padding: 4px 8px; font-size: 13px; }
+  .tile:has(.configure) .open { padding-bottom: 52px; }
   .open {
     display: flex;
     flex-direction: column;

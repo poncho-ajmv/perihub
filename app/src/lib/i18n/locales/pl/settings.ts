@@ -225,6 +225,7 @@ export default {
   "settings.appProfiles.sameAsDesktop": "Ten z pulpitu",
   "settings.appProfiles.own": "Własny",
   "settings.appProfiles.configure": "Skonfiguruj profil",
+  "settings.appProfiles.configureShort": "Konfiguruj",
   "settings.appProfiles.autoOff": "Automatyczne przełączanie jest wyłączone: ten profil nie będzie używany.",
   "settings.appProfiles.slotOff": "Ten profil jest wyłączony w myszy.",
   "settings.appProfiles.turnOn": "Włącz",

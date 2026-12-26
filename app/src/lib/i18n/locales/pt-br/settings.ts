@@ -223,6 +223,7 @@ export default {
   "settings.appProfiles.sameAsDesktop": "O da área de trabalho",
   "settings.appProfiles.own": "Um próprio",
   "settings.appProfiles.configure": "Configurar perfil",
+  "settings.appProfiles.configureShort": "Configurar",
   "settings.appProfiles.autoOff": "A troca automática está desligada: este perfil não será usado.",
   "settings.appProfiles.slotOff": "Este perfil está desativado no mouse.",
   "settings.appProfiles.turnOn": "Ligar",

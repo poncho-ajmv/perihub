@@ -221,6 +221,7 @@ export default {
   "settings.appProfiles.sameAsDesktop": "The desktop one",
   "settings.appProfiles.own": "Its own",
   "settings.appProfiles.configure": "Set up the profile",
+  "settings.appProfiles.configureShort": "Set up",
   "settings.appProfiles.autoOff": "Automatic switching is off: this profile will not be used.",
   "settings.appProfiles.slotOff": "This profile is disabled on the mouse.",
   "settings.appProfiles.turnOn": "Turn on",

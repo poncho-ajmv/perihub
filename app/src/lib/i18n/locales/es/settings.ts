@@ -223,6 +223,7 @@ export default {
   "settings.appProfiles.sameAsDesktop": "El del escritorio",
   "settings.appProfiles.own": "Uno propio",
   "settings.appProfiles.configure": "Configurar perfil",
+  "settings.appProfiles.configureShort": "Configurar",
   "settings.appProfiles.autoOff": "El cambio automático está apagado: este perfil no se va a usar.",
   "settings.appProfiles.slotOff": "Este perfil está desactivado en el ratón.",
   "settings.appProfiles.turnOn": "Encender",
