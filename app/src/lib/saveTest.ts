@@ -179,6 +179,7 @@ export function nextDpi(from: number, dpi: Dpi): number | null {
     return dpi.list[at + 1] ?? dpi.list[at - 1] ?? null;
   }
   if (dpi.step <= 0) return null;
+  if (from < dpi.min || from > dpi.max || (from - dpi.min) % dpi.step !== 0) return null;
   if (from + dpi.step <= dpi.max) return from + dpi.step;
   return from - dpi.step >= dpi.min ? from - dpi.step : null;
 }
@@ -392,8 +393,9 @@ function peripheralPlan(info: PeripheralInfo): PlanResult {
   const levels = info.settings.dpi_levels;
   if (info.kind === "mouse" && dpi && levels.length) {
     const index = Math.min(Math.max((info.active_dpi ?? 1) - 1, 0), levels.length - 1);
+    const off = (d: number) => d < dpi.min || d > dpi.max || (dpi.step > 0 && (d - dpi.min) % dpi.step !== 0);
     const next = (v: number) => nextDpi(v, { ...dpi, list: [] });
-    const to = next(levels[index]);
+    const to = levels.some(off) ? null : next(levels[index]);
     if (to !== null) return plan({ ...base, setting: "dpi", index, light: "" }, levels[index], to, next);
   }
   const index = info.settings.leds.findIndex((l, i) => l.brightness !== null && (info.limits.leds[i]?.brightness_step ?? 0) > 0);
